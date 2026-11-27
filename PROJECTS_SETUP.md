@@ -13,6 +13,7 @@ Complete guide for setting up and running all Quiver HQ projects with Caddy reve
 | MelissaEsplin.com | `projects/melissaesplin.com` | Next.js 16 (static export), Tailwind v4, Bun | 3800 | — | ✅ Ready | `bun run dev` |
 | UtahDevCo | `projects/utahdevco.com` | Next.js 14, MDX, Outstatic, Tailwind | 3900 | — | ✅ Ready | `npm run dev` |
 | Calligraphy | `projects/calligraphy` | Bun + Turborepo, Next 16, Firebase | 3200 | — | ✅ Ready | `bun dev` |
+| HiiT Clock | `projects/hiit-clock` | Next.js 9, React 16, Firebase (legacy; rebuild planned) | 3300 | — | 🚧 Rebuild planned | `yarn dev -p 3300` |
 | K1 | `projects/k1` | Next.js Turbo monorepo, Pnpm, Firebase | 3010* | k1.chrisesplin.com | ⚠️ Dynamic port | `pnpm dev` |
 
 *K1 uses Turbo's dynamic port management; default 3000-3009 range

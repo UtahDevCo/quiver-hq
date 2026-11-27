@@ -44,3 +44,6 @@
 [submodule "projects/melissaesplin.com"]
 	path = projects/melissaesplin.com
 	url = git@github.com:deltaepsilon/melissaesplin.com.git
+[submodule "projects/hiit-clock"]
+	path = projects/hiit-clock
+	url = git@github.com:deltaepsilon/hiit-clock.git
