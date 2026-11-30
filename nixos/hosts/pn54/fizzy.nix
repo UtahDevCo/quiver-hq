@@ -26,6 +26,7 @@
         credentialsFile = "/home/chris/.cloudflared/92fa1834-368c-4a26-b386-848542a31e99.json";
         ingress = {
           "fizzy.chrisesplin.com" = "http://localhost:7890";
+          "maple-draft.chrisesplin.com" = "http://localhost:7891";
         };
         default = "http_status:404";
       };

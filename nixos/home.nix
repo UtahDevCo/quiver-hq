@@ -666,6 +666,37 @@ in
     };
   };
 
+  # Localhost webhook for on-demand Maple Mark drafts triggered from Trikin's admin dashboard
+  # via the pn54 Cloudflare Tunnel (see nixos/hosts/pn54/fizzy.nix).
+  systemd.user.services.maple-draft-webhook = lib.mkIf pkgs.stdenv.isLinux {
+    Unit = {
+      Description = "Webhook server to trigger Maple Mark ACH draft runs from Trikin";
+      After = [ "network-online.target" ];
+    };
+    Service = {
+      Type = "simple";
+      WorkingDirectory = "/home/chris/dev/quiver-hq/projects/trikin/maple-draft";
+      ExecStart = "/etc/profiles/per-user/chris/bin/node src/server.ts";
+      Restart = "always";
+      RestartSec = "5s";
+      LoadCredentialEncrypted = [
+        "maple-password:%h/.config/maple-draft/password.cred"
+        "maple-draft-secret:%h/.config/maple-draft/trikin-secret.cred"
+      ];
+      Environment = [
+        "HOME=%h"
+        "TZ=America/Denver"
+        "MAPLE_WEBHOOK_PORT=7891"
+        "MAPLE_FLOCK_BIN=${pkgs.util-linux}/bin/flock"
+        "MAPLE_XVFB_BIN=${pkgs.xvfb-run}/bin/xvfb-run"
+        "PATH=/run/current-system/sw/bin:/etc/profiles/per-user/chris/bin"
+      ];
+    };
+    Install = {
+      WantedBy = [ "default.target" ];
+    };
+  };
+
   systemd.user.services.quiver-sleep-monitor = lib.mkIf pkgs.stdenv.isLinux {
     Unit = {
       Description = "Quiver Sleep Monitor Service";
