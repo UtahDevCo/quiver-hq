@@ -1,0 +1,19 @@
+[project]
+name = "spice-drawer-cad"
+version = "0.1.0"
+description = "Honeycomb locator rings for the kitchen spice drawer's 60 mm jars"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "cadquery>=2.6,<3",
+]
+
+[project.scripts]
+spice-build = "spice_drawer.build:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/spice_drawer"]
