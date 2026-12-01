@@ -666,6 +666,43 @@ in
     };
   };
 
+  # Early weekday DOM health check: logs into Maple Mark and verifies the ACH Batch page landmarks
+  # 30 minutes before the 7 AM draft, emailing Chris if Maple Mark changed their UI overnight.
+  systemd.user.services.maple-check = lib.mkIf pkgs.stdenv.isLinux {
+    Unit = {
+      Description = "Verify Maple Mark ACH Batch DOM before morning draft runs";
+    };
+    Service = {
+      Type = "oneshot";
+      WorkingDirectory = "/home/chris/dev/quiver-hq/projects/trikin/maple-draft";
+      ExecStart = "${pkgs.util-linux}/bin/flock %h/.local/state/maple-draft/run.lock ${pkgs.xvfb-run}/bin/xvfb-run -a /etc/profiles/per-user/chris/bin/node src/run.ts --check";
+      LoadCredentialEncrypted = [
+        "maple-password:%h/.config/maple-draft/password.cred"
+        "maple-draft-secret:%h/.config/maple-draft/trikin-secret.cred"
+      ];
+      TimeoutStartSec = "5min";
+      Environment = [
+        "HOME=%h"
+        "TZ=America/Denver"
+        "PATH=/run/current-system/sw/bin:/etc/profiles/per-user/chris/bin"
+      ];
+    };
+  };
+
+  systemd.user.timers.maple-check = lib.mkIf pkgs.stdenv.isLinux {
+    Unit = {
+      Description = "Run Maple Mark DOM check every weekday at 6:30 AM Mountain";
+    };
+    Timer = {
+      OnCalendar = [ "Mon..Fri *-*-* 06:30:00 America/Denver" ];
+      Unit = "maple-check.service";
+      Persistent = false;
+    };
+    Install = {
+      WantedBy = [ "timers.target" ];
+    };
+  };
+
   # Localhost webhook for on-demand Maple Mark drafts triggered from Trikin's admin dashboard
   # via the pn54 Cloudflare Tunnel (see nixos/hosts/pn54/fizzy.nix).
   systemd.user.services.maple-draft-webhook = lib.mkIf pkgs.stdenv.isLinux {
