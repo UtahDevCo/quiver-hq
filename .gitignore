@@ -4,7 +4,7 @@ bin/*
 !bin/gh-stacks
 !bin/weekly-seo-report.py
 controller
-quiver-secrets
+/quiver-secrets
 interactive-mission
 risky-mission
 test-mission
