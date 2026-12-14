@@ -73,6 +73,12 @@ let
       "$HOME/dev/quiver-hq/projects/foundation-web-worktrees/"*) \
         export CLAUDE_CONFIG_DIR="$HOME/.claude-foundation" ;;
     esac
+    # Prefer the newest `claude update` build; nixpkgs is the fresh-machine fallback.
+    versions="''${XDG_DATA_HOME:-$HOME/.local/share}/claude/versions"
+    latest=$(${pkgs.coreutils}/bin/ls -v "$versions" 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1)
+    if [ -n "$latest" ] && [ -x "$versions/$latest" ]; then
+      exec "$versions/$latest" "$@"
+    fi
     exec ${pkgs.claude-code}/bin/claude "$@"
   '';
 in
