@@ -47,3 +47,6 @@
 [submodule "projects/hiit-clock"]
 	path = projects/hiit-clock
 	url = git@github.com:deltaepsilon/hiit-clock.git
+[submodule "projects/video-studio"]
+	path = projects/video-studio
+	url = git@github.com:deltaepsilon/video-studio.git
