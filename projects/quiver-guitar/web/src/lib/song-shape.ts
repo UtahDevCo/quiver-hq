@@ -103,7 +103,7 @@ export interface ChordSpan {
   beat: number;
   section: Section;
   chordStart: { bar: number; beat: number };
-  /** Length in whole notes, used as the cell's share of its row. */
+  /** Length in whole notes. */
   length: number;
   words: string;
 }
@@ -121,7 +121,7 @@ export function beatLength(beat: Beat): number {
   return (1 / beat.duration) * (beat.dotted ? 1.5 : 1);
 }
 
-/** Splits each bar wherever the chord changes. A chord held across a bar line starts a new cell. */
+/** One span per chord change, however many bars it lasts. A new section, or a shape picked for one chord, also starts one. */
 export function chordSpans(song: SongAST): ChordSpan[] {
   const spans: ChordSpan[] = [];
   let current: (ChordSpan & { tokens: string[] }) | null = null;
@@ -131,9 +131,13 @@ export function chordSpans(song: SongAST): ChordSpan[] {
       spans.push({ ...span, words: joinWords(tokens) });
     }
   };
+  const hasOwnShape = (at: FlatBeat['chordStart']) => Boolean(song.voicingOverrides?.[`${at.bar}:${at.beat}`]);
+  const sameStart = (a: FlatBeat['chordStart'], b: FlatBeat['chordStart']) => a.bar === b.bar && a.beat === b.beat;
   for (const b of flattenBeats(song)) {
     const chord = b.chord ?? '';
-    if (!current || current.bar !== b.bar || current.chord !== chord) {
+    const reshaped =
+      current && !sameStart(current.chordStart, b.chordStart) && (hasOwnShape(current.chordStart) || hasOwnShape(b.chordStart));
+    if (!current || current.section !== b.section || current.chord !== chord || reshaped) {
       close();
       current = { chord, bar: b.bar, beat: b.beat, section: b.section, chordStart: b.chordStart, length: 0, words: '', tokens: [] };
     }
@@ -142,6 +146,27 @@ export function chordSpans(song: SongAST): ChordSpan[] {
   }
   close();
   return spans;
+}
+
+const ROW_BARS = 4;
+const WIDEST_BARS = 2;
+
+/** Rows of about four bars. A long-held chord counts as two, so it never pushes the changes around it off the row. */
+export function chordRows(song: SongAST): Array<Array<ChordSpan & { width: number }>> {
+  const spans = chordSpans(song);
+  const bar = spans.reduce((n, s) => n + s.length, 0) / Math.max(1, barCount(song));
+  const rows: Array<Array<ChordSpan & { width: number }>> = [];
+  let filled = 0;
+  for (const span of spans) {
+    const width = Math.min(span.length / bar, WIDEST_BARS);
+    if (rows.length === 0 || filled + width / 2 > ROW_BARS) {
+      rows.push([]);
+      filled = 0;
+    }
+    rows.at(-1)!.push({ ...span, width });
+    filled += width;
+  }
+  return rows;
 }
 
 export interface LyricLine {

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { concertChordName, soundingShift, type GuitarTuning, type SongAST } from '@music-core';
-import { chordSpans, shapeFor, type ChordSpan } from '@/lib/song-shape.ts';
+import { chordRows, shapeFor, type ChordSpan } from '@/lib/song-shape.ts';
 import { pretty } from '@/lib/music-text.ts';
 import { ChordDiagram } from '@/ui/chord-diagram.tsx';
 import { Message } from '@/ui/message.tsx';
@@ -16,18 +16,9 @@ interface ChordChartProps {
   onSeek: (at: BeatRef) => void;
 }
 
-const BARS_PER_ROW = 4;
-
 export function ChordChart({ song, tuning, capo, concertNames, at, phone, onSeek }: ChordChartProps) {
-  const spans = useMemo(() => chordSpans(song), [song]);
-  const rows = useMemo(() => {
-    const byRow = new Map<number, ChordSpan[]>();
-    for (const span of spans) {
-      const row = Math.floor(span.bar / BARS_PER_ROW);
-      byRow.set(row, [...(byRow.get(row) ?? []), span]);
-    }
-    return [...byRow.values()];
-  }, [spans]);
+  const rows = useMemo(() => chordRows(song), [song]);
+  const spans = useMemo(() => rows.flat(), [rows]);
   const shapes = useMemo(() => {
     const cache = new Map<string, number[] | undefined>();
     return (span: ChordSpan) => {
@@ -82,8 +73,8 @@ export function ChordChart({ song, tuning, capo, concertNames, at, phone, onSeek
   return (
     <div className="mt-1.5 border-t-2 border-navy">
       {rows.map((row) => (
-        <div key={row[0].bar} className="flex flex-wrap">
-          {row.map((s) => cell(s, 'min-h-[172px] min-w-[172px] print:min-w-0', { flex: `${s.length} 1 0` }))}
+        <div key={`${row[0].bar}:${row[0].beat}`} className="flex flex-wrap">
+          {row.map((s) => cell(s, 'min-h-[172px] min-w-[172px] print:min-w-0', { flex: `${s.width} 1 0` }))}
         </div>
       ))}
     </div>

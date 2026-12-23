@@ -13,7 +13,7 @@ Open `http://localhost:8080` in your browser. The first launch adds 31 public do
 
 ## What the public site shows
 
-quiverguitar.com runs `--mode=saas`. Visitors can play the public domain songs and open share links. Adding, editing, sharing and transcribing ask for a sign-in, and each account has its own private library.
+www.quiverguitar.com runs `--mode=saas`, and quiverguitar.com redirects to it. Visitors can play the public domain songs and open share links. Adding, editing, sharing and transcribing ask for a sign-in, and each account has its own private library.
 
 Never commit a copyrighted song. Keep those in `data/private/` (ignored by git) and add them from the site while signed in. The public songs live in `internal/seeddata/songs/`; each records its license and source. `tools/arrange_public_domain.py` rebuilds them from `tools/public_domain_catalog.json`.
 
