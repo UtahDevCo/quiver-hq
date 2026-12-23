@@ -47,7 +47,7 @@ export function WriteTools({ writer, range }: WriteToolsProps) {
         disabled={nothing}
         value={`${beat?.duration ?? 8}${beat?.dotted ? '.' : ''}`}
         onChange={(e) => writer.setLength(parseInt(e.target.value, 10) as Duration, e.target.value.endsWith('.'))}
-        className="field shrink-0 pr-1 font-semibold"
+        className="field shrink-0 font-semibold"
       >
         {LENGTHS.flatMap((l) => [
           <option key={l.value} value={`${l.value}`}>

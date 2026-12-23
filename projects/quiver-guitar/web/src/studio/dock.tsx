@@ -28,7 +28,7 @@ interface DockProps {
 
 export function Dock({ song, player, onPlay, waiting, tasks, task, onTask, focus, onLeaveFocus }: DockProps) {
   return (
-    <footer data-chrome className="flex min-h-dock shrink-0 items-stretch bg-navy text-white max-lg:flex-wrap">
+    <footer data-chrome className="flex min-h-dock shrink-0 flex-wrap items-stretch bg-navy text-white">
       <PlayButton player={player} waiting={waiting} onPlay={onPlay} />
       <BarMap song={song} player={player} />
       <SpeedControl song={song} player={player} />
@@ -38,14 +38,14 @@ export function Dock({ song, player, onPlay, waiting, tasks, task, onTask, focus
           Leave focus
         </button>
       ) : (
-        <div role="group" aria-label="Tasks" className="flex shrink-0 border-l-2 border-navy-track max-lg:w-full max-lg:border-t-2 max-lg:border-l-0">
+        <div role="group" aria-label="Tasks" className="flex shrink-0 grow border-l-2 border-navy-track max-lg:w-full max-lg:border-t-2 max-lg:border-l-0">
           {TASKS.filter((t) => tasks.includes(t.id)).map((t) => (
             <button
               key={t.id}
               type="button"
               aria-pressed={task === t.id}
               onClick={() => onTask(t.id)}
-              className={`px-[18px] text-[18px] font-extrabold max-lg:min-h-14 max-lg:flex-1 ${task === t.id ? 'bg-blue text-navy' : ''}`}
+              className={`px-[18px] text-[18px] font-extrabold min-h-14 flex-auto ${task === t.id ? 'bg-blue text-navy' : ''}`}
             >
               {t.label}
             </button>
@@ -75,7 +75,7 @@ function BarMap({ song, player }: { song: SongAST; player: Player }) {
   const groups = useMemo(() => barGroups(song), [song]);
   const { at, loop, seek } = player;
   return (
-    <div role="group" aria-label="Bars" className="flex min-w-[300px] flex-1 max-lg:min-w-[180px] items-center gap-0.5 overflow-x-auto px-4 no-scrollbar">
+    <div role="group" aria-label="Bars" className="flex min-w-[180px] shrink grow-[999] basis-0 items-center gap-0.5 overflow-x-auto px-4 no-scrollbar">
       {groups.map((g) => {
         const current = at.bar >= g.from && at.bar <= g.to;
         const looped = loop !== null && g.to >= loop.from && g.from <= loop.to;
@@ -123,7 +123,7 @@ function SpeedControl({ song, player }: { song: SongAST; player: Player }) {
 function LoopControl({ player }: { player: Player }) {
   const { loop, setLoop, at, total } = player;
   const bars = Array.from({ length: total }, (_, i) => i);
-  const select = 'h-11 border-2 border-navy bg-white pl-2 font-bold text-navy';
+  const select = 'field font-bold';
   return (
     <div className={`flex shrink-0 items-center gap-2 pr-3.5 ${loop ? 'bg-white text-navy' : ''}`}>
       <button
