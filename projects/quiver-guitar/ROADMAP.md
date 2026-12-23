@@ -1,0 +1,14 @@
+# Quiver Guitar roadmap
+
+## Completed
+- **Phase 1 (Foundation):** Go single binary (`CGO_ENABLED=0` + pure-Go SQLite WAL/FTS5) + embedded Vite/React 19 SPA, 3-layer pitch/tuning/capo engine, MIT voicing dictionary + alt-tuning solver, deterministic `alphaTex` & `MusicXML` compilers, 4-stage progressive player (`Full Score`, `Compact Tab`, `Voiced Chord-Tab`, `1-Page Campfire`), live animated Visual Fretboard, YouTube sync, `signalsmith-stretch` local audio pitch/speed lab, Auto-DTW sync, metronome and Tempo Ladder.
+- **Phase 2 (Hybrid Editor, Collaboration & Practice Polish):** Direct Canvas Editor (Guitar Pro hotkeys, Undo/Redo, split-pane live `alphaTex`), 3-Layer Annotations & "Suggest Edit" Musical PRs, Unlisted & AES-GCM E2EE `#key` Share Links, Scoring Agent Chat Sidebar with visual/audible Before vs. After Diff Cards, built-in `Eb` / alt-tuning Browser Tuner, Focus Mode, Memory Fade-Out slider, and Right-Hand Strum / `p-i-m-a` lane.
+
+- **Phase 3 (Songbook PDF Splitter & Hybrid Guitar OMR Studio):** Multi-song PDF book importer with batch / Import All support, horizontal ink-density system strip slicer, mathematical `staffPitch === tuning[string] + fret` cross-validator, and Inline PDF-Strip Review Mode with amber mismatch auto-fix & Scoring Agent handoff.
+- **Phase 4 (Real-Time Listening Engine & Yousician-Style Micro-Gyms):** Client-side Web Audio chromagram listener, Wait Mode, Accuracy-Gated Speed Trainer (≥90% clean-take streak), post-loop timing & pitch drift heatmap, 1-Minute Chord-Transition Micro-Gym, and SM-2 Spaced-Repetition Measure Mastery Heatmap + Daily 15-Minute Smart Practice Queue.
+- **Key-Aware Chord Finder, Inversions & Harmonic Transition Explorer:** 24-key (12 Major + 12 Minor) harmony engine with sharp/flat enharmonic spelling, diatonic palettes + guitar color extensions (`add9`, `maj7`, `m7`, `sus4`, etc.), 1st/2nd inversions & pedal-point slash chords, secondary dominants / borrowed chords / passing diminished, voice-leading common-tone & anchor-string analysis, pair auditioning, 8 curated progressions per mode, and a live looping Progression Scratchpad with one-click **Save as New Song**.
+- **Score First redesign and private accounts:** The public site carries 31 public domain songs and nothing else. Uploads live in a private vault per account, and share links never include the original. The interface is one studio (Practice, Chords, Write, Share) around the score, with its own phone layout. It dropped the YouTube tap-sync clock and the comment threads from Phase 2.
+
+## Upcoming Phases
+- **Phase 5:** Hands-Free `gemini-4-live` Voice/Webcam Coach, Local AI Stem Splitter (`BS-RoFormer` / `Demucs`), and Custom Groove Generator (`lyria-3.5` / Lyria).
+- **Phase 6:** Multimodal YouTube & Audio Performance Reverse-Engineering + Multi-Angle Performance Comparator.

@@ -1,0 +1,10 @@
+.git/
+.firebase/
+data/
+bin/
+web/
+tools/
+internal/webembed/dist/assets/
+*.db
+*.db-*
+.env*

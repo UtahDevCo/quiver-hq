@@ -1,0 +1,366 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Quiver Guitar (projectId: quiver-guitar)
+// ===============================================================
+//
+// Collection: users/{userId}
+// Document ID: Firebase Auth UID
+// Access: Owner-only read/create/update; client delete forbidden.
+// Fields:
+//   - displayName: string (optional, 0..100 chars) - User display name
+//   - email: string (optional, valid email, <= 254 chars) - User email (PII)
+//   - guitarProfile: map (optional, keys: id, name, tuningId, tuningName, strings[6], defaultCapoMode)
+//   - updatedAt: timestamp | ISO-8601 string (optional, <= 64 chars)
+//
+// Subcollection: users/{userId}/secrets/{secretId}
+// Document ID: Provider key ID (e.g., "gemini", "claude", "openai")
+// Access: NEVER accessible from client SDKs (allow read, write: if false).
+//         Exclusively accessed by trusted Go Cloud Run backend via Admin SDK.
+//
+// Subcollection: users/{userId}/songs/{songId}
+// Document ID: Song ID
+// Access: Owner-only read/create/update/delete.
+// Fields (SongAST):
+//   - id: string (optional, 1..128 chars, must match songId, immutable)
+//   - userId: string (optional, must match userId, immutable)
+//   - title: string (required, 1..200 chars)
+//   - artist: string (optional, 0..200 chars)
+//   - arranger: string (optional, 0..200 chars)
+//   - source: string (optional, 0..500 chars)
+//   - sourceDocument: map (optional, <= 10 keys)
+//   - transcriptionUsage: map (optional, <= 10 keys)
+//   - tempo: number (optional, > 0 && <= 400)
+//   - timeSignature: map (optional, keys: numerator, denominator)
+//   - keySignature: string (optional, 0..20 chars)
+//   - tuning: map (optional, keys: id, name, strings[6])
+//   - capo: int (optional, 0..24)
+//   - youtubeVideoId: string (optional, 0..32 chars)
+//   - localAudioFile: string (optional, 0..500 chars)
+//   - syncPoints: list (optional, <= 500 items)
+//   - voicingOverrides: map (optional, <= 200 keys)
+//   - sections: list (optional, <= 100 items)
+//   - createdAt: timestamp | ISO-8601 string (optional, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (optional)
+//
+// Subcollection: users/{userId}/voicings/{voicingId}
+// Document ID: Voicing ID
+// Access: Owner-only read/create/update/delete.
+// Fields (Voicing):
+//   - id: string (optional, 1..128 chars, must match voicingId, immutable)
+//   - userId: string (optional, must match userId, immutable)
+//   - name: string (optional, 0..120 chars)
+//   - chord: string (required, 1..32 chars)
+//   - tuningId: string (optional, 0..64 chars)
+//   - tuningStrings: list (optional, 6 ints)
+//   - source: string (optional, 0..120 chars)
+//   - frets: list (optional, 6 ints)
+//   - fingers: list (optional, <= 6 ints)
+//   - baseFret: int (optional, 0..24)
+//   - barre: map (optional, keys: fret, fromString, toString)
+//   - notes: list (optional, <= 12 items)
+//   - expectedMidi: list (optional, 6 ints)
+//   - createdAt: timestamp | ISO-8601 string (optional, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (optional)
+//
+// Subcollection: users/{userId}/practice/{docId}
+// Document ID: Practice session ID or measure mastery ID
+// Access: Owner-only read/create/update/delete.
+// Fields (PracticeSession or MeasureMastery):
+//   - id: string (optional, 1..128 chars, must match docId, immutable)
+//   - userId: string (optional, must match userId, immutable)
+//   - type: string (optional, in ['session', 'mastery'])
+//   - songId: string (required, 1..128 chars)
+//   - mode: string (optional, in ['wait', 'listen', 'micro-gym', 'ladder'])
+//   - barStart: int (optional, 0..10000)
+//   - barEnd: int (optional, 0..10000)
+//   - tempoPct: int (optional, 1..400)
+//   - accuracy: number (optional, 0..1)
+//   - timingDriftMs: number (optional, -60000..60000)
+//   - switchesPerMin: int (optional, 0..1000)
+//   - measureIndex: int (optional, 0..10000)
+//   - easeFactor: number (optional, 0..10)
+//   - intervalDays: number (optional, 0..36500)
+//   - repetitions: int (optional, 0..100000)
+//   - accuracyEma: number (optional, 0..1)
+//   - maxCleanBpm: number (optional, 0..600)
+//   - lastPracticedAt: timestamp | ISO-8601 string (optional)
+//   - nextReviewAt: timestamp | ISO-8601 string (optional)
+//   - createdAt: timestamp | ISO-8601 string (optional, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (optional)
+//
+// Subcollection: users/{userId}/library_prefs/{prefId}
+// Document ID: Preference document ID (e.g., "default")
+// Access: Owner-only read/create/update/delete.
+// Fields (LibraryPrefs):
+//   - favoriteSongIds: list (optional, <= 500 items) - Favorited shared library song IDs
+//   - folders: list (optional, <= 100 items) - User-defined library folders
+//   - updatedAt: timestamp | ISO-8601 string (optional, <= 64 chars)
+//
+// Songs and share links are never readable here. The API owns both: it serves only public
+// domain songs to visitors, and removes the uploaded original from anything shared.
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isImmutableIfPresent(field) {
+      return !(field in resource.data) ||
+        (field in request.resource.data && request.resource.data[field] == resource.data[field]);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidTimestampOrDateString(val) {
+      return val is timestamp ||
+        (val is string &&
+         val.size() <= 64 &&
+         val.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$"));
+    }
+
+    function isOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        (data[field] is string &&
+         data[field].size() >= minLen &&
+         data[field].size() <= maxLen);
+    }
+
+    function isOptionalTimestampOrDate(data, field) {
+      return !(field in data) || isValidTimestampOrDateString(data[field]);
+    }
+
+    function isOptionalMatchingId(data, expectedId) {
+      return !('id' in data) ||
+        (data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id == expectedId);
+    }
+
+    function isOptionalMatchingUserId(data, expectedUserId) {
+      return !('userId' in data) ||
+        (data.userId is string && data.userId == expectedUserId);
+    }
+
+    function isValidGuitarProfile(gp) {
+      return gp is map &&
+        gp.keys().hasOnly(['id', 'name', 'tuningId', 'tuningName', 'strings', 'defaultCapoMode']) &&
+        isOptionalString(gp, 'id', 1, 64) &&
+        isOptionalString(gp, 'name', 0, 120) &&
+        isOptionalString(gp, 'tuningId', 1, 64) &&
+        isOptionalString(gp, 'tuningName', 0, 64) &&
+        (!('strings' in gp) || (gp.strings is list && gp.strings.size() == 6)) &&
+        isOptionalString(gp, 'defaultCapoMode', 0, 32);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields(['displayName', 'email', 'guitarProfile', 'updatedAt']) &&
+        isOptionalString(data, 'displayName', 0, 100) &&
+        (!('email' in data) || isValidEmail(data.email)) &&
+        (!('guitarProfile' in data) || isValidGuitarProfile(data.guitarProfile)) &&
+        isOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    function isValidSong(data, userId, songId) {
+      return hasOnlyAllowedFields([
+          'id', 'userId', 'title', 'artist', 'arranger', 'source',
+          'sourceDocument', 'transcriptionUsage', 'tempo', 'timeSignature',
+          'keySignature', 'tuning', 'capo', 'youtubeVideoId', 'localAudioFile',
+          'syncPoints', 'voicingOverrides', 'sections', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['title']) &&
+        isOptionalMatchingId(data, songId) &&
+        isOptionalMatchingUserId(data, userId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        isOptionalString(data, 'artist', 0, 200) &&
+        isOptionalString(data, 'arranger', 0, 200) &&
+        isOptionalString(data, 'source', 0, 500) &&
+        (!('sourceDocument' in data) || (data.sourceDocument is map && data.sourceDocument.size() <= 10)) &&
+        (!('transcriptionUsage' in data) || (data.transcriptionUsage is map && data.transcriptionUsage.size() <= 10)) &&
+        (!('tempo' in data) || (data.tempo is number && data.tempo > 0 && data.tempo <= 400)) &&
+        (!('timeSignature' in data) || (
+          data.timeSignature is map &&
+          data.timeSignature.keys().hasOnly(['numerator', 'denominator']) &&
+          (!('numerator' in data.timeSignature) || (data.timeSignature.numerator is int && data.timeSignature.numerator >= 1 && data.timeSignature.numerator <= 32)) &&
+          (!('denominator' in data.timeSignature) || (data.timeSignature.denominator is int && data.timeSignature.denominator in [1, 2, 4, 8, 16, 32]))
+        )) &&
+        isOptionalString(data, 'keySignature', 0, 20) &&
+        (!('tuning' in data) || (
+          data.tuning is map &&
+          data.tuning.keys().hasOnly(['id', 'name', 'strings']) &&
+          isOptionalString(data.tuning, 'id', 0, 64) &&
+          isOptionalString(data.tuning, 'name', 0, 64) &&
+          (!('strings' in data.tuning) || (data.tuning.strings is list && data.tuning.strings.size() == 6))
+        )) &&
+        (!('capo' in data) || (data.capo is int && data.capo >= 0 && data.capo <= 24)) &&
+        isOptionalString(data, 'youtubeVideoId', 0, 32) &&
+        isOptionalString(data, 'localAudioFile', 0, 500) &&
+        (!('syncPoints' in data) || (data.syncPoints is list && data.syncPoints.size() <= 500)) &&
+        (!('voicingOverrides' in data) || (data.voicingOverrides is map && data.voicingOverrides.size() <= 200)) &&
+        (!('sections' in data) || (data.sections is list && data.sections.size() <= 100)) &&
+        isOptionalTimestampOrDate(data, 'createdAt') &&
+        isOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    function isValidVoicing(data, userId, voicingId) {
+      return hasOnlyAllowedFields([
+          'id', 'userId', 'name', 'chord', 'tuningId', 'tuningStrings',
+          'source', 'frets', 'fingers', 'baseFret', 'barre', 'notes',
+          'expectedMidi', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['chord']) &&
+        isOptionalMatchingId(data, voicingId) &&
+        isOptionalMatchingUserId(data, userId) &&
+        isOptionalString(data, 'name', 0, 120) &&
+        data.chord is string && data.chord.size() >= 1 && data.chord.size() <= 32 &&
+        isOptionalString(data, 'tuningId', 0, 64) &&
+        (!('tuningStrings' in data) || (data.tuningStrings is list && data.tuningStrings.size() == 6)) &&
+        isOptionalString(data, 'source', 0, 120) &&
+        (!('frets' in data) || (data.frets is list && data.frets.size() == 6)) &&
+        (!('fingers' in data) || (data.fingers is list && data.fingers.size() <= 6)) &&
+        (!('baseFret' in data) || (data.baseFret is int && data.baseFret >= 0 && data.baseFret <= 24)) &&
+        (!('barre' in data) || (
+          data.barre is map &&
+          data.barre.keys().hasOnly(['fret', 'fromString', 'toString']) &&
+          (!('fret' in data.barre) || (data.barre.fret is int && data.barre.fret >= 0 && data.barre.fret <= 24)) &&
+          (!('fromString' in data.barre) || (data.barre.fromString is int && data.barre.fromString >= 1 && data.barre.fromString <= 6)) &&
+          (!('toString' in data.barre) || (data.barre.toString is int && data.barre.toString >= 1 && data.barre.toString <= 6))
+        )) &&
+        (!('notes' in data) || (data.notes is list && data.notes.size() <= 12)) &&
+        (!('expectedMidi' in data) || (data.expectedMidi is list && data.expectedMidi.size() == 6)) &&
+        isOptionalTimestampOrDate(data, 'createdAt') &&
+        isOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    function isValidPracticeDoc(data, userId, docId) {
+      return hasOnlyAllowedFields([
+          'id', 'userId', 'type', 'songId', 'mode', 'barStart', 'barEnd',
+          'tempoPct', 'accuracy', 'timingDriftMs', 'switchesPerMin',
+          'measureIndex', 'easeFactor', 'intervalDays', 'repetitions',
+          'accuracyEma', 'maxCleanBpm', 'lastPracticedAt', 'nextReviewAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['songId']) &&
+        isOptionalMatchingId(data, docId) &&
+        isOptionalMatchingUserId(data, userId) &&
+        (!('type' in data) || (data.type is string && data.type in ['session', 'mastery'])) &&
+        data.songId is string && data.songId.size() >= 1 && data.songId.size() <= 128 &&
+        (!('mode' in data) || (data.mode is string && data.mode in ['wait', 'listen', 'micro-gym', 'ladder'])) &&
+        (!('barStart' in data) || (data.barStart is int && data.barStart >= 0 && data.barStart <= 10000)) &&
+        (!('barEnd' in data) || (data.barEnd is int && data.barEnd >= 0 && data.barEnd <= 10000)) &&
+        (!('tempoPct' in data) || (data.tempoPct is int && data.tempoPct >= 1 && data.tempoPct <= 400)) &&
+        (!('accuracy' in data) || (data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 1)) &&
+        (!('timingDriftMs' in data) || (data.timingDriftMs is number && data.timingDriftMs >= -60000 && data.timingDriftMs <= 60000)) &&
+        (!('switchesPerMin' in data) || (data.switchesPerMin is int && data.switchesPerMin >= 0 && data.switchesPerMin <= 1000)) &&
+        (!('measureIndex' in data) || (data.measureIndex is int && data.measureIndex >= 0 && data.measureIndex <= 10000)) &&
+        (!('easeFactor' in data) || (data.easeFactor is number && data.easeFactor >= 0 && data.easeFactor <= 10)) &&
+        (!('intervalDays' in data) || (data.intervalDays is number && data.intervalDays >= 0 && data.intervalDays <= 36500)) &&
+        (!('repetitions' in data) || (data.repetitions is int && data.repetitions >= 0 && data.repetitions <= 100000)) &&
+        (!('accuracyEma' in data) || (data.accuracyEma is number && data.accuracyEma >= 0 && data.accuracyEma <= 1)) &&
+        (!('maxCleanBpm' in data) || (data.maxCleanBpm is number && data.maxCleanBpm >= 0 && data.maxCleanBpm <= 600)) &&
+        isOptionalTimestampOrDate(data, 'lastPracticedAt') &&
+        isOptionalTimestampOrDate(data, 'nextReviewAt') &&
+        isOptionalTimestampOrDate(data, 'createdAt') &&
+        isOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    function isValidLibraryPrefs(data) {
+      return hasOnlyAllowedFields(['favoriteSongIds', 'folders', 'updatedAt']) &&
+        (!('favoriteSongIds' in data) || (data.favoriteSongIds is list && data.favoriteSongIds.size() <= 500)) &&
+        (!('folders' in data) || (data.folders is list && data.folders.size() <= 100)) &&
+        isOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profile documents (contains PII — strictly owner-only)
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserProfile(request.resource.data);
+      allow delete: if false;
+
+      // Server-side AES-256-GCM encrypted BYOK API keys (Gemini, Claude, OpenAI).
+      // CRITICAL: Never accessible from client SDKs; Go Cloud Run Admin SDK only.
+      match /secrets/{secretId} {
+        allow read, write: if false;
+      }
+
+      // User-owned songs
+      match /songs/{songId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidSong(request.resource.data, userId, songId);
+        allow update: if isOwner(userId) &&
+          isValidSong(request.resource.data, userId, songId) &&
+          isImmutableIfPresent('id') &&
+          isImmutableIfPresent('userId') &&
+          isImmutableIfPresent('createdAt');
+        allow delete: if isOwner(userId);
+      }
+
+      // User-owned custom chord voicings
+      match /voicings/{voicingId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidVoicing(request.resource.data, userId, voicingId);
+        allow update: if isOwner(userId) &&
+          isValidVoicing(request.resource.data, userId, voicingId) &&
+          isImmutableIfPresent('id') &&
+          isImmutableIfPresent('userId') &&
+          isImmutableIfPresent('createdAt');
+        allow delete: if isOwner(userId);
+      }
+
+      // User-owned practice sessions and SM-2 measure mastery records
+      match /practice/{docId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidPracticeDoc(request.resource.data, userId, docId);
+        allow update: if isOwner(userId) &&
+          isValidPracticeDoc(request.resource.data, userId, docId) &&
+          isImmutableIfPresent('id') &&
+          isImmutableIfPresent('userId') &&
+          isImmutableIfPresent('createdAt');
+        allow delete: if isOwner(userId);
+      }
+
+      // Per-user library favorites and folders
+      match /library_prefs/{prefId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidLibraryPrefs(request.resource.data);
+        allow update: if isOwner(userId) && isValidLibraryPrefs(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Default deny-all fallback for any unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

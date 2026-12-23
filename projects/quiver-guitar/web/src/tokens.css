@@ -1,0 +1,63 @@
+/* Quiver Guitar design tokens. Tailwind v4. Import after "tailwindcss".
+   Archivo ships with the app (see main.tsx), width and weight axes included. */
+
+@theme {
+  --color-red: #c4322a;         /* header, main action, playing now */
+  --color-navy: #14243e;        /* text, dock, selected */
+  --color-navy-raised: #2a4264; /* buttons on the dock */
+  --color-navy-track: #3c4e6b;  /* progress track and dividers on navy */
+  --color-blue: #b7dce8;        /* tool row, panels, sidebars */
+  --color-blue-hover: #e6f3f7;  /* table row hover */
+  --color-pink: #f3bdb2;        /* playhead band, needs attention */
+  --color-line: #a9b8c8;        /* row dividers */
+  --color-staff: #7c8aa0;       /* tab and staff lines */
+  --color-neck: #fbfbf3;        /* fretboard strip */
+  --color-pdf: #dce4e9;         /* behind the printed page */
+  --color-placeholder: #4a5c72;
+
+  --breakpoint-sm: 43.75rem;    /* 700px: phone layout below this */
+
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+
+  --text-support: 0.9375rem;    /* 15px, the smallest size */
+  --text-body: 1.0625rem;       /* 17px */
+  --text-row: 1.3125rem;        /* 21px */
+  --text-panel: 1.5625rem;      /* 25px */
+  --text-title: 1.75rem;        /* 28px */
+  --text-page: 2.125rem;        /* 34px */
+
+  --spacing-header: 60px;
+  --spacing-toolrow: 56px;
+  --spacing-dock: 64px;
+  --spacing-dock-touch: 112px;  /* Campfire on a tablet */
+  --spacing-dock-phone: 76px;
+  --spacing-panel: 348px;
+  --spacing-sidebar: 256px;
+}
+
+/* The design has square corners. Don't use rounded-* utilities. */
+
+/* Heading widths use Archivo's width axis */
+@utility type-title { font-weight: 900; font-stretch: 118%; letter-spacing: -0.01em; line-height: 1.1; }
+@utility type-heading { font-weight: 900; font-stretch: 110%; letter-spacing: -0.01em; line-height: 1.12; }
+
+@layer base {
+  body { color: var(--color-navy); background: #fff; font-family: var(--font-sans); font-size: var(--text-body); font-weight: 500; }
+  /* Two rings, so focus shows on red, navy, blue and white alike */
+  :where(button, a, input, select, textarea):focus-visible {
+    outline: 3px solid var(--color-navy);
+    outline-offset: -5px;
+    box-shadow: inset 0 0 0 2px #fff;
+  }
+  ::placeholder { color: var(--color-placeholder); opacity: 1; }
+}
+
+/* alphaTab */
+.at-cursor-bar { background: transparent; }
+.at-cursor-beat { background: color-mix(in srgb, var(--color-pink) 85%, transparent); width: 34px !important; margin-left: -17px; mix-blend-mode: multiply; }
+.at-selection div { background: color-mix(in srgb, var(--color-red) 12%, transparent); }
+.at-highlight, .at-highlight * { fill: var(--color-red); stroke: var(--color-red); }
+
+@media print {
+  [data-chrome] { display: none !important; } /* put data-chrome on header, tool row, dock and panel */
+}

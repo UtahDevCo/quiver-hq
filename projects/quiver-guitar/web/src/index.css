@@ -1,0 +1,40 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@layer base {
+  html, body, #root { height: 100%; }
+  html { color-scheme: light; -webkit-text-size-adjust: 100%; }
+  button, input, select, textarea { font: inherit; color: inherit; border-radius: 0; }
+  button, summary, select, input[type="checkbox"], input[type="range"] { cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  h1, h2, h3, p { margin: 0; }
+  a { color: inherit; }
+}
+
+@utility btn-main { min-height: 52px; padding-inline: 24px; background: var(--color-red); color: #fff; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+@utility btn-second { min-height: 52px; padding-inline: 24px; background: var(--color-navy); color: #fff; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+@utility btn-quiet { min-height: 48px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; text-align: left; }
+@utility field { height: 48px; border: 2px solid var(--color-navy); border-radius: 0; background-color: #fff; color: var(--color-navy); padding-inline: 12px; }
+@utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+
+input[type="range"].on-navy { accent-color: var(--color-blue); }
+input[type="range"].on-blue { accent-color: var(--color-red); }
+input[type="checkbox"].tick { width: 24px; height: 24px; margin: 0; accent-color: var(--color-navy); }
+
+/* Chord names on the score open "Change a shape" */
+.at-surface text.chord-name { cursor: pointer; pointer-events: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+@media print {
+  @page { margin: 12mm; }
+  html, body, #root { height: auto; }
+  [data-print-flow]:not(.invisible) { display: block !important; height: auto !important; max-height: none !important; overflow: visible !important; position: static !important; }
+  [data-print-score] { zoom: var(--print-zoom, 1); }
+  .at-cursors, .at-selection { display: none !important; }
+  .at-highlight, .at-highlight * { fill: var(--color-navy) !important; stroke: var(--color-navy) !important; }
+  .at-surface svg { break-inside: avoid; }
+  * { print-color-adjust: exact; }
+}

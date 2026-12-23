@@ -1,0 +1,461 @@
+[
+ {
+  "id": "amazing-grace",
+  "title": "Amazing Grace",
+  "artist": "John Newton",
+  "kind": "song",
+  "midi": "amazing-grace.mid",
+  "pickup": 4,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words by John Newton, 1779. Tune New Britain, 1831. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  }
+ },
+ {
+  "id": "silent-night",
+  "title": "Silent Night",
+  "artist": "Franz Xaver Gruber",
+  "kind": "song",
+  "midi": "silent-night.mid",
+  "pickup": 0,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words by Josef Mohr, 1818, translated by John Freeman Young, 1863. Music by Franz Xaver Gruber. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  }
+ },
+ {
+  "id": "be-thou-my-vision",
+  "title": "Be Thou My Vision",
+  "artist": "Traditional Irish",
+  "kind": "song",
+  "midi": "be-thou-my-vision.mid",
+  "pickup": 0,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words translated by Mary Byrne, 1905, and Eleanor Hull, 1912. Tune Slane, traditional Irish. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  },
+  "tonic": 3
+ },
+ {
+  "id": "come-thou-fount-of-every-blessing",
+  "title": "Come Thou Fount",
+  "artist": "Robert Robinson",
+  "kind": "song",
+  "midi": "come-thou-fount-of-every-blessing.mid",
+  "pickup": 4,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words by Robert Robinson, 1758. Tune Nettleton, 1812. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  }
+ },
+ {
+  "id": "what-child-is-this",
+  "title": "What Child Is This?",
+  "artist": "William Chatterton Dix",
+  "kind": "song",
+  "midi": "what-child-is-this.mid",
+  "pickup": 2,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words by William Chatterton Dix, 1865. Tune Greensleeves, 16th century. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  }
+ },
+ {
+  "id": "god-rest-ye-merry-gentlemen",
+  "title": "God Rest Ye Merry, Gentlemen",
+  "artist": "Traditional English",
+  "kind": "song",
+  "midi": "god-rest-ye-merry-gentlemen.mid",
+  "pickup": 4,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Traditional English words and tune. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  },
+  "tempo": 132
+ },
+ {
+  "id": "joy-to-the-world",
+  "title": "Joy to the World",
+  "artist": "Isaac Watts",
+  "kind": "song",
+  "midi": "joy-to-the-world.mid",
+  "pickup": 0,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words by Isaac Watts, 1719. Tune Antioch, 1741, set by Lowell Mason. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  }
+ },
+ {
+  "id": "the-first-noel",
+  "title": "The First Noel",
+  "artist": "Traditional English",
+  "kind": "song",
+  "midi": "the-first-noel.mid",
+  "pickup": 4,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Traditional English words and tune. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  }
+ },
+ {
+  "id": "abide-with-me",
+  "title": "Abide With Me",
+  "artist": "Henry F. Lyte",
+  "kind": "song",
+  "midi": "abide-with-me.mid",
+  "pickup": 0,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words by Henry F. Lyte, 1847. Music by William H. Monk, 1861. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  },
+  "tempo": 84
+ },
+ {
+  "id": "it-is-well-with-my-soul",
+  "title": "It Is Well With My Soul",
+  "artist": "Philip P. Bliss",
+  "kind": "song",
+  "midi": "it-is-well-with-my-soul.mid",
+  "pickup": 4,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words by Horatio G. Spafford, 1873. Music by Philip P. Bliss, 1876. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  }
+ },
+ {
+  "id": "joyful-joyful-we-adore-thee",
+  "title": "Ode to Joy",
+  "artist": "Ludwig van Beethoven",
+  "kind": "song",
+  "midi": "joyful-joyful-we-adore-thee.mid",
+  "pickup": 0,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words (Joyful, Joyful, We Adore Thee) by Henry J. van Dyke, 1907. Music by Ludwig van Beethoven, 1824. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  }
+ },
+ {
+  "id": "o-come-o-come-emmanuel",
+  "title": "O Come, O Come, Emmanuel",
+  "artist": "Traditional French",
+  "kind": "song",
+  "midi": "o-come-o-come-emmanuel.mid",
+  "pickup": 4,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words translated by John Mason Neale, 1851. Tune Veni Emmanuel, 15th century. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  },
+  "tempo": 100
+ },
+ {
+  "id": "what-wondrous-love-is-this",
+  "title": "What Wondrous Love Is This",
+  "artist": "American folk hymn",
+  "kind": "song",
+  "midi": "what-wondrous-love-is-this.mid",
+  "pickup": 0,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words anonymous, before 1811. American folk tune. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  }
+ },
+ {
+  "id": "o-come-all-ye-faithful",
+  "title": "O Come, All Ye Faithful",
+  "artist": "John F. Wade",
+  "kind": "song",
+  "midi": "o-come-all-ye-faithful.mid",
+  "pickup": 4,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words by John F. Wade, about 1743, translated by Frederick Oakeley, 1841. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  }
+ },
+ {
+  "id": "hark-the-herald-angels-sing",
+  "title": "Hark! The Herald Angels Sing",
+  "artist": "Felix Mendelssohn",
+  "kind": "song",
+  "midi": "hark-the-herald-angels-sing.mid",
+  "pickup": 0,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words by Charles Wesley, 1739. Music by Felix Mendelssohn, 1840. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  }
+ },
+ {
+  "id": "holy-holy-holy",
+  "title": "Holy, Holy, Holy",
+  "artist": "John Bacchus Dykes",
+  "kind": "song",
+  "midi": "holy-holy-holy.mid",
+  "pickup": 0,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words by Reginald Heber, 1826. Music by John Bacchus Dykes, 1861. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  }
+ },
+ {
+  "id": "rock-of-ages",
+  "title": "Rock of Ages",
+  "artist": "Thomas Hastings",
+  "kind": "song",
+  "midi": "rock-of-ages.mid",
+  "pickup": 0,
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "public-domain",
+   "sourceUrl": "http://openhymnal.org/",
+   "credit": "Words by Augustus Montague Toplady, 1776. Music by Thomas Hastings, 1830. From the Open Hymnal Project, which dedicates its scores to the public domain."
+  },
+  "tempo": 120
+ },
+ {
+  "id": "carcassi-op60-01",
+  "title": "Étude, Op. 60 No. 1",
+  "artist": "Matteo Carcassi",
+  "kind": "piece",
+  "midi": "carcassi-op60-01.mid",
+  "ly": "../mutopia/repo/ftp/CarcassiM/O60/carcassi-op60-01/carcassi-op60-01.ly",
+  "arranger": "",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/CarcassiM/O60/carcassi-op60-01/",
+   "credit": "Matteo Carcassi, 25 Études, Op. 60, 1836. Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  },
+  "key": "C"
+ },
+ {
+  "id": "carcassi-op60-07",
+  "title": "Étude, Op. 60 No. 7",
+  "artist": "Matteo Carcassi",
+  "kind": "piece",
+  "midi": "carcassi-op60-07.mid",
+  "ly": "../mutopia/repo/ftp/CarcassiM/O60/carcassi-op60-07/carcassi-op60-07.ly",
+  "arranger": "",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/CarcassiM/O60/carcassi-op60-07/",
+   "credit": "Matteo Carcassi, 25 Études, Op. 60, 1836. Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  },
+  "key": "Am"
+ },
+ {
+  "id": "carcassi-op60-08",
+  "title": "Étude, Op. 60 No. 8",
+  "artist": "Matteo Carcassi",
+  "kind": "piece",
+  "midi": "carcassi-op60-08.mid",
+  "ly": "../mutopia/repo/ftp/CarcassiM/O60/carcassi-op60-08/carcassi-op60-08.ly",
+  "arranger": "",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/CarcassiM/O60/carcassi-op60-08/",
+   "credit": "Matteo Carcassi, 25 Études, Op. 60, 1836. Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  },
+  "key": "E"
+ },
+ {
+  "id": "carcassi-op60-15",
+  "title": "Étude, Op. 60 No. 15",
+  "artist": "Matteo Carcassi",
+  "kind": "piece",
+  "midi": "carcassi-op60-15.mid",
+  "ly": "../mutopia/repo/ftp/CarcassiM/O60/carcassi-op60-15/carcassi-op60-15.ly",
+  "arranger": "",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/CarcassiM/O60/carcassi-op60-15/",
+   "credit": "Matteo Carcassi, 25 Études, Op. 60, 1836. Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  },
+  "key": "C"
+ },
+ {
+  "id": "carcassi-prelude-am",
+  "title": "Prelude in A minor",
+  "artist": "Matteo Carcassi",
+  "kind": "piece",
+  "midi": "z/TwoMinorPreludes/TwoMinorPreludes.mid",
+  "ly": "../mutopia/repo/ftp/CarcassiM/O59/TwoMinorPreludes/TwoMinorPreludes.ly",
+  "arranger": "",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/CarcassiM/O59/TwoMinorPreludes/",
+   "credit": "Matteo Carcassi, Guitar Method, Op. 59. Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  },
+  "key": "Am",
+  "transpose": -12
+ },
+ {
+  "id": "carcassi-prelude-em",
+  "title": "Prelude in E minor",
+  "artist": "Matteo Carcassi",
+  "kind": "piece",
+  "midi": "z/TwoMinorPreludes/TwoMinorPreludes-1.mid",
+  "ly": "../mutopia/repo/ftp/CarcassiM/O59/TwoMinorPreludes/TwoMinorPreludes.ly",
+  "arranger": "",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/CarcassiM/O59/TwoMinorPreludes/",
+   "credit": "Matteo Carcassi, Guitar Method, Op. 59. Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  },
+  "key": "Em",
+  "transpose": -12
+ },
+ {
+  "id": "bach-bourree-e-minor",
+  "title": "Bourrée in E minor",
+  "artist": "Johann Sebastian Bach",
+  "kind": "piece",
+  "midi": "bourree.mid",
+  "ly": "../mutopia/repo/ftp/BachJS/BWV996/bourree/bourree.ly",
+  "arranger": "",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/BachJS/BWV996/bourree/",
+   "credit": "J. S. Bach, Lute Suite BWV 996. Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  },
+  "key": "Em",
+  "pickup": 4
+ },
+ {
+  "id": "minuet-in-g",
+  "title": "Minuet in G",
+  "artist": "Christian Petzold",
+  "kind": "piece",
+  "midi": "anna-magdalena-04-guitar.mid",
+  "ly": "../mutopia/repo/ftp/BachJS/BWVAnh114/anna-magdalena-04-guitar/anna-magdalena-04-guitar.ly",
+  "arranger": "",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/BachJS/BWVAnh114/anna-magdalena-04-guitar/",
+   "credit": "From the Notebook for Anna Magdalena Bach, 1725. Long credited to Bach, now to Christian Petzold. Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  },
+  "key": "G",
+  "transpose": -12
+ },
+ {
+  "id": "greensleeves",
+  "title": "Greensleeves",
+  "artist": "Traditional English",
+  "kind": "piece",
+  "midi": "Greensleaves.mid",
+  "ly": "../mutopia/repo/ftp/Traditional/Greensleaves/Greensleaves.ly",
+  "arranger": "",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/Traditional/Greensleaves/",
+   "credit": "English, 16th century. Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  },
+  "key": "Am",
+  "pickup": 4,
+  "transpose": -12
+ },
+ {
+  "id": "mertz-etude-a-minor",
+  "title": "Étude in A minor",
+  "artist": "Johann Kaspar Mertz",
+  "kind": "piece",
+  "midi": "mertz_etude.mid",
+  "ly": "../mutopia/repo/ftp/MertzJK/mertz_etude/mertz_etude.ly",
+  "arranger": "",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/MertzJK/mertz_etude/",
+   "credit": "Johann Kaspar Mertz (1806 to 1856). Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  },
+  "key": "Am"
+ },
+ {
+  "id": "milan-pavan-2",
+  "title": "Pavan No. 2",
+  "artist": "Luis de Milán",
+  "kind": "piece",
+  "midi": "milan-pavan2.mid",
+  "ly": "../mutopia/repo/ftp/MilanL/milan-pavan2/milan-pavan2.ly",
+  "arranger": "",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/MilanL/milan-pavan2/",
+   "credit": "Luis de Milán, El Maestro, 1536. Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  },
+  "key": "D"
+ },
+ {
+  "id": "hard-times",
+  "title": "Hard Times Come Again No More",
+  "artist": "Stephen Foster",
+  "kind": "song",
+  "midi": "z/hardtimes/hardtimes.mid",
+  "ly": "../mutopia/repo/ftp/FosterSC/hardtimes/hardtimes.ly",
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/FosterSC/hardtimes/",
+   "credit": "Words and music by Stephen Foster, 1854. Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  },
+  "snap": true,
+  "pickup": 4
+ },
+ {
+  "id": "the-water-of-tyne",
+  "title": "The Water of Tyne",
+  "artist": "Traditional English",
+  "kind": "song",
+  "midi": "wateroftyne.mid",
+  "ly": "../mutopia/repo/ftp/Traditional/wateroftyne/wateroftyne.ly",
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/Traditional/wateroftyne/",
+   "credit": "Traditional Northumbrian words and tune. Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  },
+  "pickup": 2
+ },
+ {
+  "id": "good-king-wenceslas",
+  "title": "Good King Wenceslas",
+  "artist": "Traditional",
+  "kind": "song",
+  "midi": "GoodKingWenceslas.mid",
+  "ly": "../mutopia/repo/ftp/Anonymous/GoodKingWenceslas/GoodKingWenceslas.ly",
+  "arranger": "Set for guitar by Quiver",
+  "rights": {
+   "license": "CC0-1.0",
+   "sourceUrl": "https://www.mutopiaproject.org/ftp/Anonymous/GoodKingWenceslas/",
+   "credit": "Words by John Mason Neale, 1853. Tune from Piae Cantiones, 1582. Typeset by the Mutopia Project and dedicated to the public domain (CC0)."
+  }
+ }
+]

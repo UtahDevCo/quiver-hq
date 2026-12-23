@@ -1,0 +1,206 @@
+import {
+  openingChord,
+  resolveVoicingForBeat,
+  type Beat,
+  type GuitarTuning,
+  type Measure,
+  type Section,
+  type SongAST,
+  type Voicing,
+} from '@music-core';
+
+export interface FlatBeat {
+  bar: number;
+  beat: number;
+  section: Section;
+  chord?: string;
+  /** Where that chord's name is written. Shape choices for a single chord are stored there. */
+  chordStart: { bar: number; beat: number };
+  data: Beat;
+}
+
+export function measuresOf(song: SongAST): Measure[] {
+  return song.sections.flatMap((s) => s.measures);
+}
+
+export function barCount(song: SongAST): number {
+  return song.sections.reduce((n, s) => n + s.measures.length, 0);
+}
+
+/** Every beat in order, each carrying the chord that is sounding over it. */
+export function flattenBeats(song: SongAST): FlatBeat[] {
+  const out: FlatBeat[] = [];
+  let chord: string | undefined;
+  let chordStart = { bar: 0, beat: 0 };
+  for (const section of song.sections) {
+    for (const measure of section.measures) {
+      const opening = openingChord(measure, chord ?? '');
+      if (opening && opening !== chord) {
+        chord = opening;
+        chordStart = { bar: measure.index, beat: 0 };
+      }
+      measure.beats.forEach((data, beat) => {
+        if (data.chord) {
+          chord = data.chord;
+          chordStart = { bar: measure.index, beat };
+        }
+        out.push({ bar: measure.index, beat, section, chord, chordStart, data });
+      });
+    }
+  }
+  return out;
+}
+
+export function beatAt(song: SongAST, at: { bar: number; beat: number }): FlatBeat | undefined {
+  const inBar = flattenBeats(song).filter((b) => b.bar === at.bar);
+  return inBar[Math.min(at.beat, inBar.length - 1)];
+}
+
+export function shapeFor(song: SongAST, at: Pick<FlatBeat, 'section' | 'chordStart' | 'chord'>, tuning: GuitarTuning): Voicing | undefined {
+  if (!at.chord || at.chord === 'N.C.') return undefined;
+  return resolveVoicingForBeat(song, at.section.id, at.chordStart, at.chord, tuning);
+}
+
+export function songChords(song: SongAST): string[] {
+  const seen = new Set<string>();
+  for (const b of flattenBeats(song)) if (b.chord && b.chord !== 'N.C.') seen.add(b.chord);
+  return [...seen];
+}
+
+export interface BarGroup {
+  label: string;
+  from: number;
+  to: number;
+}
+
+const MAX_SINGLE_BARS = 16;
+
+/** Up to 16 bars get a button each. Longer songs show named sections, or equal groups when sections say nothing. */
+export function barGroups(song: SongAST): BarGroup[] {
+  const total = barCount(song);
+  if (total <= MAX_SINGLE_BARS) {
+    return Array.from({ length: total }, (_, i) => ({ label: String(i + 1), from: i, to: i }));
+  }
+  const named = song.sections.filter((s) => s.measures.length > 0);
+  if (named.length > 1 && named.length <= MAX_SINGLE_BARS && named.every((s) => s.name.trim())) {
+    return named.map((s) => ({
+      label: s.name.trim(),
+      from: s.measures[0].index,
+      to: s.measures[s.measures.length - 1].index,
+    }));
+  }
+  const size = [2, 4, 8, 16, 32].find((n) => total / n <= 12) ?? Math.ceil(total / 12);
+  return Array.from({ length: Math.ceil(total / size) }, (_, i) => {
+    const from = i * size;
+    const to = Math.min(total, from + size) - 1;
+    return { label: from === to ? `${from + 1}` : `${from + 1} to ${to + 1}`, from, to };
+  });
+}
+
+export interface ChordSpan {
+  chord: string;
+  bar: number;
+  beat: number;
+  section: Section;
+  chordStart: { bar: number; beat: number };
+  /** Length in whole notes, used as the cell's share of its row. */
+  length: number;
+  words: string;
+}
+
+export function joinWords(tokens: string[]): string {
+  return tokens
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .join(' ')
+    .replace(/- (?=\S)/g, '')
+    .trim();
+}
+
+export function beatLength(beat: Beat): number {
+  return (1 / beat.duration) * (beat.dotted ? 1.5 : 1);
+}
+
+/** Splits each bar wherever the chord changes. A chord held across a bar line starts a new cell. */
+export function chordSpans(song: SongAST): ChordSpan[] {
+  const spans: ChordSpan[] = [];
+  let current: (ChordSpan & { tokens: string[] }) | null = null;
+  const close = () => {
+    if (current) {
+      const { tokens, ...span } = current;
+      spans.push({ ...span, words: joinWords(tokens) });
+    }
+  };
+  for (const b of flattenBeats(song)) {
+    const chord = b.chord ?? '';
+    if (!current || current.bar !== b.bar || current.chord !== chord) {
+      close();
+      current = { chord, bar: b.bar, beat: b.beat, section: b.section, chordStart: b.chordStart, length: 0, words: '', tokens: [] };
+    }
+    current.length += beatLength(b.data);
+    if (b.data.lyric) current.tokens.push(b.data.lyric);
+  }
+  close();
+  return spans;
+}
+
+export interface LyricLine {
+  from: number;
+  to: number;
+  bits: Array<{ chord: string; words: string }>;
+}
+
+const PHRASE_LETTERS = 18;
+const LONG_LINE_LETTERS = 44;
+const LINE_BARS = 4;
+
+/** Breaks the words where a singer would breathe: after punctuation, or before a capital that opens the next line. */
+export function lyricLines(song: SongAST): LyricLine[] {
+  const lines: LyricLine[] = [];
+  let tokens: string[][] = [];
+  let section: Section | undefined;
+  let letters = 0;
+  let lastWord = '';
+
+  const start = (b: FlatBeat) => {
+    finish();
+    lines.push({ from: b.bar, to: b.bar, bits: [] });
+    tokens = [];
+    letters = 0;
+    lastWord = '';
+  };
+  const finish = () => {
+    lines.at(-1)?.bits.forEach((bit, i) => {
+      bit.words = joinWords(tokens[i]);
+    });
+  };
+  const opensPhrase = (word: string) =>
+    letters >= PHRASE_LETTERS &&
+    !lastWord.endsWith('-') &&
+    (/[,.;:!?]["'”’)]*$/.test(lastWord) || (/^["'“‘(]*[A-Z]/.test(word) && !/^I\b/.test(word)));
+
+  for (const b of flattenBeats(song)) {
+    const line = lines.at(-1);
+    const word = b.data.lyric?.trim() ?? '';
+    const full = line && b.beat === 0 && !lastWord.endsWith('-') && (letters >= LONG_LINE_LETTERS || (letters === 0 && b.bar - line.from >= LINE_BARS));
+    if (!line || b.section !== section || full || (word && opensPhrase(word))) start(b);
+    section = b.section;
+    const current = lines.at(-1)!;
+    const chord = b.chord ?? '';
+    current.to = b.bar;
+    if (current.bits.at(-1)?.chord !== chord) {
+      current.bits.push({ chord, words: '' });
+      tokens.push([]);
+    }
+    if (!word) continue;
+    tokens.at(-1)!.push(word);
+    letters += word.length;
+    lastWord = word;
+  }
+  finish();
+  return lines;
+}
+
+export function hasWords(song: SongAST): boolean {
+  return flattenBeats(song).some((b) => Boolean(b.data.lyric?.trim()));
+}
