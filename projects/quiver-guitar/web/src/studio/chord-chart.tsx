@@ -54,9 +54,9 @@ export function ChordChart({ song, tuning, capo, concertNames, at, phone, onSeek
         style={style}
         className={`@container flex flex-col justify-between border-r-2 border-b-2 border-navy p-3.5 text-left ${active ? 'bg-red text-white' : ''} ${extra}`}
       >
-        <span className="flex w-full items-start flex-wrap justify-between gap-2">
+        <span className="flex w-full flex-wrap items-start gap-x-1 gap-y-2">
           <span
-            className={`leading-none font-black [font-stretch:108%] ${name.length > 3 ? 'text-[32px]' : phone ? 'text-[46px]' : 'text-[60px] @max-[185px]:text-[36px]'}`}
+            className={`leading-none font-black [font-stretch:108%] ${name.length > 3 ? 'text-[32px]' : phone ? 'text-[46px]' : 'text-[60px] @max-[250px]:text-[36px]'}`}
           >
             {name}
           </span>
@@ -74,11 +74,17 @@ export function ChordChart({ song, tuning, capo, concertNames, at, phone, onSeek
     <div className="mt-1.5 border-t-2 border-navy">
       {rows.map((row) => (
         <div key={`${row[0].bar}:${row[0].beat}`} className="flex flex-wrap">
-          {row.map((s) => cell(s, 'min-h-[172px] min-w-[172px] print:min-w-0', { flex: `${s.width} 1 0` }))}
+          {row.map((s) => cell(s, `min-h-[172px] print:min-w-0 ${roomFor(s.chord)}`, { flex: `${s.width} 1 0` }))}
         </div>
       ))}
     </div>
   );
+}
+
+/** Wide enough for the chord name and its diagram side by side. */
+function roomFor(chord = '') {
+  if (chord.length > 3) return 'min-w-[236px]';
+  return chord.length === 3 ? 'min-w-[212px]' : 'min-w-[192px]';
 }
 
 function keepVisible(el: HTMLElement | null) {
