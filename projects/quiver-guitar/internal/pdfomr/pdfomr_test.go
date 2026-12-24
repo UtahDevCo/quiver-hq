@@ -139,7 +139,7 @@ func TestCrossValidateNotes(t *testing.T) {
 func TestExtractTOCAndSyntheticStrip(t *testing.T) {
 	t.Setenv("GEMINI_API_KEY", "")
 
-	popTOC := ExtractTOC("", "pop-acoustic-standards.pdf", 120, "", "")
+	popTOC, _ := ExtractTOC("", "pop-acoustic-standards.pdf", 120, "", "")
 	if len(popTOC) != 15 {
 		t.Fatalf("expected 15 pop standards TOC entries, got %d", len(popTOC))
 	}
@@ -150,7 +150,7 @@ func TestExtractTOCAndSyntheticStrip(t *testing.T) {
 		t.Fatalf("unexpected last pop TOC entry: %+v", popTOC[14])
 	}
 
-	singleTOC := ExtractTOC("", "my-fingerstyle-chart.pdf", 6, "", "")
+	singleTOC, _ := ExtractTOC("", "my-fingerstyle-chart.pdf", 6, "", "")
 	if len(singleTOC) != 1 || singleTOC[0].StartPage != 1 || singleTOC[0].EndPage != 6 {
 		t.Fatalf("unexpected single TOC: %+v", singleTOC)
 	}
@@ -273,51 +273,20 @@ func TestTranscribePDFWithGeminiMock(t *testing.T) {
 					{
 						"id": "intro",
 						"name": "Intro",
-						"measures": [
-							{
-								"chord": "G",
-								"beats": [
-									{"duration": 8, "chord": "G", "notes": [{"string": 6, "fret": 3}, {"string": 9, "fret": 1}]},
-									{"duration": 7, "notes": [{"string": 4, "fret": 0}]}
-								]
-							}
-						]
-					}
-				]
-			}`
+						"measures": [["8 6/3 9/1 ^G", "7 4/0"]]}]}`
 		case strings.Contains(reqText, "page 2 of 3"):
 			payload = `{
 				"sections": [
 					{
 						"name": "",
-						"measures": [
-							{
-								"chord": "Em",
-								"beats": [
-									{"duration": 4, "lyric": "Oh", "notes": [{"string": 6, "fret": 0}]}
-								]
-							}
-						]
-					}
-				]
-			}`
+						"measures": [["4 6/0 ^Em ~Oh"]]}]}`
 		default:
 			payload = `{
 				"sections": [
 					{
 						"id": "verse",
 						"name": "Verse 1",
-						"measures": [
-							{
-								"chord": "C",
-								"beats": [
-									{"duration": 4, "notes": [{"string": 5, "fret": 3}]}
-								]
-							}
-						]
-					}
-				]
-			}`
+						"measures": [["4 5/3 ^C"]]}]}`
 		}
 
 		respObj := map[string]any{

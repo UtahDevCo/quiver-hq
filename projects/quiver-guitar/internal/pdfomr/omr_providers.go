@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -192,6 +193,14 @@ func TranscribePDFWithProviderWithProgress(
 				pngPath:  pagePNG,
 				isStrip:  false,
 			})
+		}
+	}
+
+	// A page without music, such as an advert, costs as much to read as one with it.
+	if slices.ContainsFunc(jobs, func(j omrJob) bool { return j.isStrip }) {
+		jobs = slices.DeleteFunc(jobs, func(j omrJob) bool { return !j.isStrip })
+		for i := range jobs {
+			jobs[i].index = i
 		}
 	}
 
@@ -426,6 +435,36 @@ func callVisionStrip(
 	pageNum, totalPages, stripNum, stripCnt int,
 	isStrip bool,
 ) (*geminiOMRPayload, geminiBatchUsage, error) {
+	for wait := retryWait; ; wait *= 3 {
+		payload, usage, err := callVisionStripOnce(ctx, client, provider, apiKey, modelName, pngPath, entry, pageNum, totalPages, stripNum, stripCnt, isStrip)
+		// The strips already read are paid for, so a busy provider shouldn't sink the song.
+		if err == nil || !isBusy(err) || wait > 27*retryWait {
+			return payload, usage, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, usage, ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+}
+
+var retryWait = 2 * time.Second
+
+func isBusy(err error) bool {
+	text := err.Error()
+	return strings.Contains(text, "api status 429") || strings.Contains(text, "api status 5")
+}
+
+func callVisionStripOnce(
+	ctx context.Context,
+	client *http.Client,
+	provider, apiKey, modelName string,
+	pngPath string,
+	entry model.SongbookTOCEntry,
+	pageNum, totalPages, stripNum, stripCnt int,
+	isStrip bool,
+) (*geminiOMRPayload, geminiBatchUsage, error) {
 	switch provider {
 	case "claude":
 		return callClaudeVisionStrip(ctx, client, apiKey, modelName, pngPath, entry, pageNum, totalPages, stripNum, stripCnt, isStrip)
@@ -455,7 +494,12 @@ func buildOMRStripPrompt(
 		}
 		prompt.WriteString(".\n")
 	}
-	prompt.WriteString(`
+	prompt.WriteString(omrRules)
+	prompt.WriteString(omrJSONFormat)
+	return prompt.String()
+}
+
+const omrRules = `
 Transcribe EVERY SINGLE musical system and measure visible in this image from TOP to BOTTOM, LEFT to RIGHT.
 NEVER skip the Intro or the first system directly below the song title!
 If the image is ONLY a standalone title/header/footer/copyright block with ZERO musical staves or TAB lines anywhere in the image, return {"sections": []}.
@@ -479,7 +523,9 @@ Rules:
 - Capture chord symbols above measures ("chord") and lyric syllables under beats ("lyric").
 - Detect section headings (e.g. "Intro", "Verse 1", "Chorus", "Bridge", "Outro") if printed above this system; otherwise use "" for section name so it merges seamlessly with the previous section.
 - Read key signature, tempo (BPM), time signature, capo, and tuning ("e-standard", "eb-standard", "drop-d", "drop-db", "dadgad", "open-g", "open-d") if shown.
+`
 
+const omrJSONFormat = `
 Return ONLY valid JSON matching this exact schema:
 {
   "keySignature": "G",
@@ -511,9 +557,7 @@ Return ONLY valid JSON matching this exact schema:
     }
   ]
 }
-`)
-	return prompt.String()
-}
+`
 
 func parseOMRJSONText(rawText string) (*geminiOMRPayload, error) {
 	text := strings.TrimSpace(rawText)

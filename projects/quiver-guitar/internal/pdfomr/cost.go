@@ -6,11 +6,11 @@ import (
 	"github.com/quiver-hq/quiver-guitar/internal/model"
 )
 
-// Averages over 18 pages of a fingerstyle songbook read by gemini-4-hydrogen in December
-// 2026. Output includes thinking tokens, which are most of the cost.
+// Averages over a five-page fingerstyle song read by gemini-4-hydrogen on December 24, 2026.
+// Output includes thinking tokens, which are most of the cost.
 const (
-	typicalInputTokensPerPage  = 10_600
-	typicalOutputTokensPerPage = 21_800
+	typicalInputTokensPerPage  = 9_050
+	typicalOutputTokensPerPage = 7_100
 )
 
 // Fewer pages than this say more about one song than about the next.

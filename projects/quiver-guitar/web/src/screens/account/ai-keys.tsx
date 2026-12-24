@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { getAppSettings, updateAppSettings, type AppSettingsResponse, type UpdateAppSettingsPayload } from '@/api/client.ts';
+import { getAppSettings, getTranscriptionSpend, updateAppSettings, type AppSettingsResponse, type UpdateAppSettingsPayload } from '@/api/client.ts';
+import { dollars } from '@/lib/music-text.ts';
 import { useSession } from '@/state/session.tsx';
 import { Message } from '@/ui/message.tsx';
 import {
@@ -24,15 +25,18 @@ export function AiKeys() {
   const { signedIn } = useSession();
   const [settings, setSettings] = useState<AppSettingsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [spend, setSpend] = useState<{ songsUsd: number; contentsUsd: number } | null>(null);
 
   useEffect(() => {
     if (!signedIn) {
       setSettings(null);
+      setSpend(null);
       return;
     }
     getAppSettings()
       .then(setSettings)
       .catch((e: Error) => setError(e.message));
+    getTranscriptionSpend().then(setSpend).catch(() => undefined);
   }, [signedIn]);
 
   const save = async (payload: UpdateAppSettingsPayload): Promise<boolean> => {
@@ -59,6 +63,12 @@ export function AiKeys() {
       {AI_PROVIDERS.map((p) => (
         <Provider key={p.id} provider={p} settings={settings} enabled={signedIn && settings !== null} save={save} />
       ))}
+      {spend && (
+        <p className="border-t-3 border-navy pt-3 leading-normal">
+          <b className="font-extrabold">Used so far: {dollars(spend.songsUsd + spend.contentsUsd)}.</b> Songs {dollars(spend.songsUsd)}, reading songbook contents{' '}
+          {dollars(spend.contentsUsd)}. This is worked out from list prices, so check your provider’s bill for the exact amount.
+        </p>
+      )}
       {!signedIn && <p className="mt-2 bg-pink p-[18px] font-semibold">Sign in first. Keys are saved to your account.</p>}
     </main>
   );

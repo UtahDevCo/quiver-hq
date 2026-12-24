@@ -245,10 +245,9 @@ type yBand struct {
 	y1 int // exclusive
 }
 
-// SlicePageIntoSystemStrips runs a pure-Go horizontal ink-density projection on pngPath,
-// detects distinct music systems (staff + tab bands) separated by whitespace gaps >= 2.5%
-// of image height, drops tiny header/footer bands < 4% of image height, and writes each
-// cropped system with 8px vertical padding into outDir as <prefix>_sys_NN.png.
+// SlicePageIntoSystemStrips writes each system on a page (a staff with the TAB beneath it) to
+// outDir as <prefix>_sys_NN.png, with 8px of padding. Pages without TAB split at blank gaps,
+// and a page without any staff gives no strips.
 func SlicePageIntoSystemStrips(pngPath string, outDir string, prefix string) ([]string, error) {
 	f, err := os.Open(pngPath)
 	if err != nil {
@@ -267,6 +266,60 @@ func SlicePageIntoSystemStrips(pngPath string, outDir string, prefix string) ([]
 	if w <= 0 || h <= 0 {
 		return nil, errors.New("empty image")
 	}
+
+	systems, hasStaff := tabSystems(newInkMap(img))
+	if systems == nil && hasStaff {
+		systems = inkBands(img)
+	}
+	if len(systems) == 0 {
+		return []string{}, nil
+	}
+
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return nil, fmt.Errorf("create strips outDir: %w", err)
+	}
+	if prefix == "" {
+		prefix = "strip"
+	}
+
+	const padY = 8
+	var outPaths []string
+	for idx, sys := range systems {
+		top := sys.y0 - padY
+		if top < 0 {
+			top = 0
+		}
+		bottom := sys.y1 + padY
+		if bottom > h {
+			bottom = h
+		}
+		cropH := bottom - top
+		dst := image.NewRGBA(image.Rect(0, 0, w, cropH))
+		srcRect := image.Rect(bounds.Min.X, bounds.Min.Y+top, bounds.Max.X, bounds.Min.Y+bottom)
+		draw.Draw(dst, dst.Bounds(), img, srcRect.Min, draw.Src)
+
+		outPath := filepath.Join(outDir, fmt.Sprintf("%s_sys_%02d.png", prefix, idx+1))
+		outFile, err := os.Create(outPath)
+		if err != nil {
+			return nil, fmt.Errorf("create strip png: %w", err)
+		}
+		if err := png.Encode(outFile, dst); err != nil {
+			_ = outFile.Close()
+			return nil, fmt.Errorf("encode strip png: %w", err)
+		}
+		if err := outFile.Close(); err != nil {
+			return nil, err
+		}
+		outPaths = append(outPaths, outPath)
+	}
+
+	return outPaths, nil
+}
+
+// inkBands splits a page at its wide blank gaps, for music without TAB.
+func inkBands(img image.Image) []yBand {
+	bounds := img.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
 
 	// Scan horizontal margins [5.5%..94.5%] to avoid spiral binding holes and dark scan borders
 	// on both odd and even scanned songbook pages while keeping outer staff connector bars inside.
@@ -323,7 +376,7 @@ func SlicePageIntoSystemStrips(pngPath string, outDir string, prefix string) ([]
 		rawBands = append(rawBands, yBand{y0: bandStart, y1: h})
 	}
 	if len(rawBands) == 0 {
-		return []string{}, nil
+		return nil
 	}
 
 	// Merge ink bands separated by whitespace gaps < 2.5% of image height.
@@ -353,49 +406,7 @@ func SlicePageIntoSystemStrips(pngPath string, outDir string, prefix string) ([]
 			systems = append(systems, b)
 		}
 	}
-	if len(systems) == 0 {
-		return []string{}, nil
-	}
-
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		return nil, fmt.Errorf("create strips outDir: %w", err)
-	}
-	if prefix == "" {
-		prefix = "strip"
-	}
-
-	const padY = 8
-	var outPaths []string
-	for idx, sys := range systems {
-		top := sys.y0 - padY
-		if top < 0 {
-			top = 0
-		}
-		bottom := sys.y1 + padY
-		if bottom > h {
-			bottom = h
-		}
-		cropH := bottom - top
-		dst := image.NewRGBA(image.Rect(0, 0, w, cropH))
-		srcRect := image.Rect(bounds.Min.X, bounds.Min.Y+top, bounds.Max.X, bounds.Min.Y+bottom)
-		draw.Draw(dst, dst.Bounds(), img, srcRect.Min, draw.Src)
-
-		outPath := filepath.Join(outDir, fmt.Sprintf("%s_sys_%02d.png", prefix, idx+1))
-		outFile, err := os.Create(outPath)
-		if err != nil {
-			return nil, fmt.Errorf("create strip png: %w", err)
-		}
-		if err := png.Encode(outFile, dst); err != nil {
-			_ = outFile.Close()
-			return nil, fmt.Errorf("encode strip png: %w", err)
-		}
-		if err := outFile.Close(); err != nil {
-			return nil, err
-		}
-		outPaths = append(outPaths, outPath)
-	}
-
-	return outPaths, nil
+	return systems
 }
 
 // GenerateSyntheticStripPNG draws a crisp, deterministic 5-line treble staff + 6-line TAB

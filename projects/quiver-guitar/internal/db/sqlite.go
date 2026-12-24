@@ -1118,13 +1118,26 @@ func (s *Store) SaveTranscriptionRun(ctx context.Context, run *model.Transcripti
 	return run, nil
 }
 
-// ModelUsage adds up every completed run of one model.
+// Runs before this used longer answers and cut pages differently, so they cost far more.
+const cheaperRunsSince = "2026-12-24T18:00:00Z"
+
+// TranscriptionSpend adds up what songs and songbook contents have cost, failed runs included.
+func (s *Store) TranscriptionSpend(ctx context.Context) (songs, contents float64, err error) {
+	err = s.db.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(CASE WHEN status != 'contents' THEN estimated_cost_usd END), 0),
+		       COALESCE(SUM(CASE WHEN status = 'contents' THEN estimated_cost_usd END), 0)
+		FROM transcription_runs
+	`).Scan(&songs, &contents)
+	return songs, contents, err
+}
+
+// ModelUsage adds up the completed runs of one model.
 func (s *Store) ModelUsage(ctx context.Context, modelName string) (pages, inputTokens, outputTokens int, err error) {
 	err = s.db.QueryRowContext(ctx, `
 		SELECT COALESCE(SUM(pages_processed), 0), COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0)
 		FROM transcription_runs
-		WHERE model = ? AND status = 'completed' AND output_tokens > 0
-	`, modelName).Scan(&pages, &inputTokens, &outputTokens)
+		WHERE model = ? AND status = 'completed' AND output_tokens > 0 AND created_at >= ?
+	`, modelName, cheaperRunsSince).Scan(&pages, &inputTokens, &outputTokens)
 	return pages, inputTokens, outputTokens, err
 }
 

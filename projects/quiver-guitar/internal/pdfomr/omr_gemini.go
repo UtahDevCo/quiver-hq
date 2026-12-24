@@ -197,7 +197,7 @@ func callGeminiVisionStrip(
 	pageNum, totalPages, stripNum, stripCnt int,
 	isStrip bool,
 ) (*geminiOMRPayload, geminiBatchUsage, error) {
-	promptText := buildOMRStripPrompt(entry, pageNum, totalPages, stripNum, stripCnt, isStrip)
+	promptText := strings.TrimSuffix(buildOMRStripPrompt(entry, pageNum, totalPages, stripNum, stripCnt, isStrip), omrJSONFormat) + compactFormat
 
 	raw, err := os.ReadFile(pngPath)
 	if err != nil {
@@ -217,10 +217,10 @@ func callGeminiVisionStrip(
 		"response_format": map[string]any{
 			"type":      "text",
 			"mime_type": "application/json",
-			"schema":    omrResponseJSONSchema(),
+			"schema":    compactResponseSchema(),
 		},
 		"generation_config": map[string]any{
-			"thinking_level": "medium",
+			"thinking_level": "low",
 		},
 	}
 	payloadBytes, err := json.Marshal(reqBody)
@@ -298,79 +298,11 @@ func callGeminiVisionStrip(
 		TotalTokens:  totTok,
 	}
 
-	out, err := parseOMRJSONText(rawText)
+	out, err := parseCompactOMR(rawText)
 	if err != nil {
 		return nil, usage, fmt.Errorf("decode gemini omr json: %w", err)
 	}
 	return out, usage, nil
-}
-
-func omrResponseJSONSchema() map[string]any {
-	return map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"keySignature": map[string]any{"type": "string"},
-			"tempo":        map[string]any{"type": "number"},
-			"capo":         map[string]any{"type": "integer"},
-			"tuningId":     map[string]any{"type": "string"},
-			"timeSignature": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"numerator":   map[string]any{"type": "integer"},
-					"denominator": map[string]any{"type": "integer"},
-				},
-			},
-			"sections": map[string]any{
-				"type": "array",
-				"items": map[string]any{
-					"type": "object",
-					"properties": map[string]any{
-						"id":   map[string]any{"type": "string"},
-						"name": map[string]any{"type": "string"},
-						"measures": map[string]any{
-							"type": "array",
-							"items": map[string]any{
-								"type": "object",
-								"properties": map[string]any{
-									"chord":        map[string]any{"type": "string"},
-									"strumPattern": map[string]any{"type": "string"},
-									"beats": map[string]any{
-										"type": "array",
-										"items": map[string]any{
-											"type": "object",
-											"properties": map[string]any{
-												"duration": map[string]any{"type": "integer"},
-												"dotted":   map[string]any{"type": "boolean"},
-												"chord":    map[string]any{"type": "string"},
-												"lyric":    map[string]any{"type": "string"},
-												"notes": map[string]any{
-													"type": "array",
-													"items": map[string]any{
-														"type": "object",
-														"properties": map[string]any{
-															"string":    map[string]any{"type": "integer"},
-															"fret":      map[string]any{"type": "integer"},
-															"finger":    map[string]any{"type": "integer"},
-															"technique": map[string]any{"type": "string"},
-														},
-														"required": []string{"string", "fret"},
-													},
-												},
-											},
-											"required": []string{"duration", "notes"},
-										},
-									},
-								},
-								"required": []string{"beats"},
-							},
-						},
-					},
-					"required": []string{"measures"},
-				},
-			},
-		},
-		"required": []string{"sections"},
-	}
 }
 
 func stitchAndNormalizeSections(rawSections []geminiOMRSection, tuningStrings []int) ([]model.Section, int) {

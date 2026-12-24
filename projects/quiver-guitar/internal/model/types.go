@@ -312,7 +312,7 @@ type TranscriptionRun struct {
 	ID               string  `json:"id"`
 	SongID           string  `json:"songId"`
 	Model            string  `json:"model"`
-	Status           string  `json:"status"` // "completed" | "error"
+	Status           string  `json:"status"` // "completed" | "error" | "contents"
 	PagesProcessed   int     `json:"pagesProcessed"`
 	MeasureCount     int     `json:"measureCount"`
 	InputTokens      int     `json:"inputTokens"`

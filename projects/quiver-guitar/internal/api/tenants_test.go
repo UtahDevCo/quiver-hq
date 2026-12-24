@@ -280,8 +280,9 @@ func TestEstimateUsesOnlyTheAccountsOwnRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, run := range []model.TranscriptionRun{
-		{SongID: "a", Model: "gemini-4-hydrogen", Status: "completed", PagesProcessed: 10, InputTokens: 100_000, OutputTokens: 100_000},
-		{SongID: "b", Model: "gemini-4-hydrogen", Status: "error", PagesProcessed: 10, InputTokens: 900_000, OutputTokens: 900_000},
+		{SongID: "a", Model: "gemini-4-hydrogen", Status: "completed", CreatedAt: "2027-01-01T00:00:00Z", PagesProcessed: 10, InputTokens: 100_000, OutputTokens: 100_000},
+		{SongID: "b", Model: "gemini-4-hydrogen", Status: "error", PagesProcessed: 10, InputTokens: 900_000, OutputTokens: 900_000, EstimatedCostUSD: 2},
+		{SongID: "book", Model: "gemini-4-hydrogen", Status: "contents", PagesProcessed: 8, InputTokens: 900_000, OutputTokens: 900_000, EstimatedCostUSD: 0.5},
 	} {
 		if _, err := store.SaveTranscriptionRun(context.Background(), &run); err != nil {
 			t.Fatal(err)
@@ -293,12 +294,20 @@ func TestEstimateUsesOnlyTheAccountsOwnRuns(t *testing.T) {
 	ts := startHosted(t, files)
 	for user, want := range map[string]string{
 		"ann": `{"costPerPageUsd":0.09,"measured":true}`,
-		"bob": `{"costPerPageUsd":0.1794,"measured":false}`,
+		"bob": `{"costPerPageUsd":0.066825,"measured":false}`,
 	} {
 		status, raw := call(t, ts, user, http.MethodGet, "/api/transcriptions/estimate?model=gemini-4-hydrogen", "", nil)
 		if status != http.StatusOK || strings.TrimSpace(string(raw)) != want {
 			t.Errorf("%s: %d %s, want %s", user, status, raw, want)
 		}
+	}
+	for user, want := range map[string]string{"ann": `{"contentsUsd":0.5,"songsUsd":2}`, "bob": `{"contentsUsd":0,"songsUsd":0}`} {
+		if _, raw := call(t, ts, user, http.MethodGet, "/api/transcriptions/spend", "", nil); strings.TrimSpace(string(raw)) != want {
+			t.Errorf("%s spent %s, want %s", user, raw, want)
+		}
+	}
+	if status, _ := call(t, ts, "", http.MethodGet, "/api/transcriptions/spend", "", nil); status != http.StatusUnauthorized {
+		t.Errorf("signed out spend: %d", status)
 	}
 	if status, _ := call(t, ts, "", http.MethodGet, "/api/transcriptions/estimate?model=gemini-4-hydrogen", "", nil); status != http.StatusUnauthorized {
 		t.Errorf("signed out: %d", status)

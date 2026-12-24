@@ -101,7 +101,23 @@ func (s *Server) saveSongbook(w http.ResponseWriter, r *http.Request, baseName s
 
 	pageCount := pdfomr.DetectPageCount(pdfPath)
 	apiKey, modelName := s.resolveGeminiConfig(r.Context())
-	toc := pdfomr.ExtractTOC(pdfPath, baseName, pageCount, apiKey, modelName)
+	startedAt := time.Now()
+	toc, usage := pdfomr.ExtractTOC(pdfPath, baseName, pageCount, apiKey, modelName)
+	if usage != nil {
+		if _, err := s.Store.SaveTranscriptionRun(r.Context(), &model.TranscriptionRun{
+			SongID:           bookID,
+			Model:            usage.Model,
+			Status:           "contents",
+			PagesProcessed:   usage.PagesProcessed,
+			InputTokens:      usage.InputTokens,
+			OutputTokens:     usage.OutputTokens,
+			TotalTokens:      usage.TotalTokens,
+			EstimatedCostUSD: usage.EstimatedCostUSD,
+			DurationMs:       time.Since(startedAt).Milliseconds(),
+		}); err != nil {
+			log.Printf("songbook contents usage: %v", err)
+		}
+	}
 
 	// If local Pop Standards TOC was detected on a placeholder/small test PDF, ensure pageCount covers it.
 	for _, entry := range toc {
@@ -533,6 +549,15 @@ func (s *Server) handleEstimateTranscription(w http.ResponseWriter, r *http.Requ
 	}
 	cost, measured := pdfomr.EstimatePageCostUSD(modelName, pages, inputTokens, outputTokens)
 	writeJSON(w, http.StatusOK, map[string]any{"costPerPageUsd": cost, "measured": measured})
+}
+
+func (s *Server) handleTranscriptionSpend(w http.ResponseWriter, r *http.Request) {
+	songs, contents, err := s.Store.TranscriptionSpend(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to add up spending: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]float64{"songsUsd": songs, "contentsUsd": contents})
 }
 
 func (s *Server) handleListActiveTranscriptions(w http.ResponseWriter, r *http.Request) {

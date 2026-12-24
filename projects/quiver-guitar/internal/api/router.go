@@ -250,6 +250,7 @@ func (s *Server) vaultRoutes() http.Handler {
 	mux.HandleFunc("GET /api/songs/{id}/transcribe/progress", s.handleGetTranscribeProgress)
 	mux.HandleFunc("GET /api/songs/{id}/transcriptions", s.handleListSongTranscriptions)
 	mux.HandleFunc("GET /api/transcriptions/estimate", s.handleEstimateTranscription)
+	mux.HandleFunc("GET /api/transcriptions/spend", s.handleTranscriptionSpend)
 	mux.HandleFunc("GET /api/transcriptions/active", s.handleListActiveTranscriptions)
 	mux.HandleFunc("GET /api/songs/{id}/strips", s.handleListSongStrips)
 	mux.HandleFunc("POST /api/songs/{id}/strips/demo", s.handleDemoSongStrips)

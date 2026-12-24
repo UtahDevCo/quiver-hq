@@ -18,7 +18,7 @@ import (
 func TestPageEstimateFollowsRecordedUsage(t *testing.T) {
 	near := func(got, want float64) bool { return math.Abs(got-want) < 0.0001 }
 
-	if cost, measured := EstimatePageCostUSD("gemini-4-hydrogen", 5, 1, 1); measured || !near(cost, 0.1794) {
+	if cost, measured := EstimatePageCostUSD("gemini-4-hydrogen", 5, 1, 1); measured || !near(cost, 0.0668) {
 		t.Fatalf("too few pages: %v %v", cost, measured)
 	}
 	if cost, measured := EstimatePageCostUSD("gemini-4-hydrogen", 18, 191257, 392837); !measured || !near(cost, 0.1796) {

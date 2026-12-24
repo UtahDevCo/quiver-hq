@@ -18,25 +18,29 @@ import (
 
 // ExtractTOC extracts a table of contents for a PDF songbook.
 // With a Gemini key it reads the printed contents from the opening pages. Without one, or
-// when that fails, the whole file is listed as a single song.
-func ExtractTOC(pdfPath, filename string, pageCount int, apiKey, modelName string) []model.SongbookTOCEntry {
+// when that fails, the whole file is listed as a single song. The usage is nil when no call
+// was charged.
+func ExtractTOC(pdfPath, filename string, pageCount int, apiKey, modelName string) ([]model.SongbookTOCEntry, *model.TranscriptionUsage) {
 	if pageCount < 1 {
 		pageCount = 1
 	}
 
 	local := buildLocalTOC(filename, pageCount)
 	if len(local) > 1 || pageCount < minContentsPages || apiKey == "" || pdfPath == "" {
-		return local
+		return local, nil
 	}
-	entries, err := extractTOCWithGemini(apiKey, modelName, pdfPath, pageCount)
+	if modelName == "" {
+		modelName = "gemini-4-hydrogen"
+	}
+	entries, usage, err := extractTOCWithGemini(apiKey, modelName, pdfPath, pageCount)
 	if err != nil {
 		log.Printf("songbook contents: %v", err)
-		return local
+		return local, usage
 	}
 	if entries = usableEntries(entries, pageCount); len(entries) == 0 {
-		return local
+		return local, usage
 	}
-	return entries
+	return entries, usage
 }
 
 // A shorter PDF is taken to be one song, which saves the reader's key a call.
@@ -132,10 +136,10 @@ func cleanTitleFromFilename(filename string) string {
 	return strings.Join(words, " ")
 }
 
-func extractTOCWithGemini(apiKey, modelName, pdfPath string, pageCount int) ([]model.SongbookTOCEntry, error) {
+func extractTOCWithGemini(apiKey, modelName, pdfPath string, pageCount int) ([]model.SongbookTOCEntry, *model.TranscriptionUsage, error) {
 	tmpDir, err := os.MkdirTemp("", "quiver-toc-*")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer os.RemoveAll(tmpDir)
 
@@ -145,7 +149,7 @@ func extractTOCWithGemini(apiKey, modelName, pdfPath string, pageCount int) ([]m
 	}
 	pngs, err := RenderPagesToPNG(pdfPath, 1, lastTOCPage, tmpDir)
 	if err != nil || len(pngs) == 0 {
-		return nil, fmt.Errorf("render toc pages: %w", err)
+		return nil, nil, fmt.Errorf("render toc pages: %w", err)
 	}
 
 	parts := []map[string]any{
@@ -171,41 +175,38 @@ func extractTOCWithGemini(apiKey, modelName, pdfPath string, pageCount int) ([]m
 		})
 	}
 
-	if modelName == "" {
-		modelName = "gemini-4-hydrogen"
-	}
-
 	reqBody := map[string]any{
-		"model": modelName,
-		"input": parts,
+		"model":             modelName,
+		"input":             parts,
+		"generation_config": map[string]any{"thinking_level": "low"},
 	}
 	payload, err := json.Marshal(reqBody)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	endpoint := fmt.Sprintf("%s/interactions", strings.TrimRight(geminiAPIBaseURL, "/"))
 	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", apiKey)
 	req.Header.Set("Api-Revision", "2026-05-20")
 
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 40 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("gemini api status %d", resp.StatusCode)
+		return nil, nil, fmt.Errorf("gemini api status %d", resp.StatusCode)
 	}
 
 	rawResp, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var parsed struct {
@@ -216,9 +217,23 @@ func extractTOCWithGemini(apiKey, modelName, pdfPath string, pageCount int) ([]m
 				Text string `json:"text"`
 			} `json:"content"`
 		} `json:"steps"`
+		Usage struct {
+			Input   int `json:"total_input_tokens"`
+			Output  int `json:"total_output_tokens"`
+			Thought int `json:"total_thought_tokens"`
+		} `json:"usage"`
 	}
 	if err := json.Unmarshal(rawResp, &parsed); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	inTok, outTok := parsed.Usage.Input, parsed.Usage.Output+parsed.Usage.Thought
+	usage := &model.TranscriptionUsage{
+		Model:            modelName,
+		PagesProcessed:   len(pngs),
+		InputTokens:      inTok,
+		OutputTokens:     outTok,
+		TotalTokens:      inTok + outTok,
+		EstimatedCostUSD: EstimateGeminiCostUSD(modelName, inTok, outTok),
 	}
 	var rawText string
 	for _, step := range parsed.Steps {
@@ -229,7 +244,7 @@ func extractTOCWithGemini(apiKey, modelName, pdfPath string, pageCount int) ([]m
 		}
 	}
 	if strings.TrimSpace(rawText) == "" {
-		return nil, fmt.Errorf("empty gemini toc response")
+		return nil, usage, fmt.Errorf("empty gemini toc response")
 	}
 
 	text := strings.TrimSpace(rawText)
@@ -240,7 +255,7 @@ func extractTOCWithGemini(apiKey, modelName, pdfPath string, pageCount int) ([]m
 
 	var entries []model.SongbookTOCEntry
 	if err := json.Unmarshal([]byte(text), &entries); err != nil {
-		return nil, err
+		return nil, usage, err
 	}
-	return entries, nil
+	return entries, usage, nil
 }

@@ -478,6 +478,10 @@ export function getSongSourceInfo(songId: string): Promise<SourceInfoResponse> {
   );
 }
 
+export function getTranscriptionSpend(): Promise<{ songsUsd: number; contentsUsd: number }> {
+  return requestJson('/api/transcriptions/spend');
+}
+
 /** Based on what this account's earlier pages used, once there are enough of them. */
 export function getTranscriptionEstimate(model: string): Promise<{ costPerPageUsd: number; measured: boolean }> {
   return requestJson(`/api/transcriptions/estimate?model=${encodeURIComponent(model)}`);
