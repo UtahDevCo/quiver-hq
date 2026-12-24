@@ -50,9 +50,15 @@ export function SongsScreen() {
   });
 
   const empty = songsFailed ? (
-    <Message title={navigator.onLine ? 'Your songs didn’t load' : 'You’re offline'} action="Try again" onAction={() => void session.reloadSongs()}>
-      Check your connection, then try again.
-    </Message>
+    navigator.onLine ? (
+      <Message title="Your songs didn’t load" action="Try again" onAction={() => void session.reloadSongs()}>
+        Check your connection, then try again.
+      </Message>
+    ) : (
+      <Message title="You’re offline" action="Open downloads" onAction={() => navigate('/downloads')}>
+        Your library needs a connection. Songs you’ve saved still work.
+      </Message>
+    )
   ) : songs === null ? (
     <p>Loading</p>
   ) : query ? (
@@ -105,6 +111,9 @@ export function SongsScreen() {
             Add songs
           </Link>
         )}
+        <Link href="/downloads" className="flex min-h-12 shrink-0 items-center font-semibold">
+          Downloads
+        </Link>
         {signedIn ? (
           <Link href="/account" className="flex min-h-12 shrink-0 items-center font-semibold">
             Account

@@ -3,6 +3,7 @@ import type { SongSummary } from '@music-core';
 import { dedupeSongs } from '@/api/client.ts';
 import { plural } from '@/lib/music-text.ts';
 import { openAccount } from '@/lib/router.ts';
+import { Link } from '@/ui/link.tsx';
 import { useSession } from '@/state/session.tsx';
 import { useLibrary } from './use-library.ts';
 
@@ -63,6 +64,9 @@ export function FolderNav({ collection, onChange }: FolderNavProps) {
           )}
           {folder && !naming && (
             <>
+              <Link href={`/singalongs?folder=${encodeURIComponent(folder.id)}`} className={`${LINK} flex items-center`}>
+                Share as a singalong
+              </Link>
               <button type="button" onClick={() => setNaming('rename')} className={LINK}>
                 Rename folder
               </button>
@@ -78,6 +82,9 @@ export function FolderNav({ collection, onChange }: FolderNavProps) {
               </button>
             </>
           )}
+          <Link href="/singalongs" className={`${LINK} flex items-center`}>
+            Singalongs
+          </Link>
           <Duplicates songs={songs ?? []} />
           {error && (
             <p role="alert" className="mx-6 my-2 bg-pink p-3 font-semibold">

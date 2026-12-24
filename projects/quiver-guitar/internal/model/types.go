@@ -187,6 +187,7 @@ type SongSummary struct {
 	Capo         int     `json:"capo"`
 	Bars         int     `json:"bars"`
 	PublicDomain bool    `json:"publicDomain"`
+	HasWords     bool    `json:"hasWords"`
 	UpdatedAt    string  `json:"updatedAt"`
 }
 
@@ -255,6 +256,48 @@ func (s SongAST) ForSharing() SongAST {
 	s.TranscriptionUsage = nil
 	s.LocalAudioFile = ""
 	return s
+}
+
+// ForSinging returns the words and chords, without the notes.
+func (s SongAST) ForSinging() SongAST {
+	s = s.ForSharing()
+	s.SyncPoints = []SyncPoint{}
+	sections := make([]Section, len(s.Sections))
+	for i, section := range s.Sections {
+		measures := make([]Measure, len(section.Measures))
+		for j, m := range section.Measures {
+			beats := make([]Beat, len(m.Beats))
+			for k, b := range m.Beats {
+				b.Notes = []Note{}
+				beats[k] = b
+			}
+			m.Beats, m.Check = beats, ""
+			measures[j] = m
+		}
+		section.Measures = measures
+		sections[i] = section
+	}
+	s.Sections = sections
+	return s
+}
+
+// Singalong is a set of songs behind one public link.
+type Singalong struct {
+	Code      string    `json:"code"`
+	OwnerUID  string    `json:"ownerUid,omitempty"`
+	Title     string    `json:"title"`
+	Songs     []SongAST `json:"songs"`
+	CreatedAt string    `json:"createdAt"`
+	UpdatedAt string    `json:"updatedAt"`
+}
+
+// SingalongRecord is how the owner's library remembers a link it made.
+type SingalongRecord struct {
+	Code      string   `json:"code"`
+	Title     string   `json:"title"`
+	SongIDs   []string `json:"songIds"`
+	CreatedAt string   `json:"createdAt"`
+	UpdatedAt string   `json:"updatedAt"`
 }
 
 type AgentRequest struct {

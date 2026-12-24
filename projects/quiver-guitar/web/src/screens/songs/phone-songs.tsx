@@ -30,6 +30,9 @@ export function PhoneSongs({ search, songs, empty, resume, collection, onCollect
       <header className="shrink-0 bg-red px-[18px] pt-2 pb-3.5 text-white">
         <div className="flex min-h-12 items-center justify-between">
           <h1 className="type-title text-[28px]">Quiver</h1>
+          <Link href="/downloads" className="mr-5 ml-auto flex min-h-12 items-center font-semibold">
+            Downloads
+          </Link>
           {signedIn ? (
             <Link href="/account" className="flex min-h-12 items-center font-semibold">
               Account
@@ -56,6 +59,9 @@ export function PhoneSongs({ search, songs, empty, resume, collection, onCollect
               {f.label}
             </button>
           ))}
+          <Link href="/singalongs" className="flex min-h-[52px] shrink-0 items-center px-4 font-bold whitespace-nowrap underline underline-offset-4">
+            Singalongs
+          </Link>
         </nav>
       )}
       <main className="min-h-0 flex-1 overflow-y-auto px-[18px]">

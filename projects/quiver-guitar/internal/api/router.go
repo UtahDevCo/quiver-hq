@@ -54,6 +54,7 @@ type Server struct {
 	KeyVault          *saas.FirestoreKeyVault
 	LibraryStore      *saas.FirestoreLibraryStore
 	Shares            *ShareStore
+	Singalongs        *SingalongStore
 	// Uploads takes files too big for a request. Nil in local mode, which has no such limit.
 	Uploads *saas.GCSUploads
 	// FilesDir is durable storage for vault snapshots, originals and shares in saas mode.
@@ -93,6 +94,7 @@ func NewServer(store *db.Store, dataDir, mode string) (*Server, error) {
 		Store:              store,
 		FilesDir:           filesDir,
 		Shares:             &ShareStore{Dir: filepath.Join(filesDir, "shares")},
+		Singalongs:         &SingalongStore{Dir: filepath.Join(filesDir, "singalongs")},
 		DataDir:            dataDir,
 		Mode:               mode,
 		DistFS:             distFS,
@@ -147,6 +149,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/shares/{token}", s.handleGetShare)
+	mux.HandleFunc("GET /api/singalongs/{code}", s.handleGetSingalong)
 	mux.HandleFunc("/", s.handleSPAFallback)
 	if s.Mode == "saas" {
 		mux.Handle("/api/", s.saasRoutes())
@@ -234,6 +237,12 @@ func (s *Server) vaultRoutes() http.Handler {
 	mux.HandleFunc("POST /api/shares", s.handleCreateShare)
 	mux.HandleFunc("DELETE /api/shares/{token}", s.handleDeleteShare)
 	mux.HandleFunc("GET /api/songs/{id}/shares", s.handleListSongShares)
+
+	// Singalongs
+	mux.HandleFunc("GET /api/singalongs", s.handleListSingalongs)
+	mux.HandleFunc("POST /api/singalongs", s.handleCreateSingalong)
+	mux.HandleFunc("PUT /api/singalongs/{code}", s.handleUpdateSingalong)
+	mux.HandleFunc("DELETE /api/singalongs/{code}", s.handleDeleteSingalong)
 
 	// Media
 	mux.HandleFunc("POST /api/media/upload", s.handleMediaUpload)

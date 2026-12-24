@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { backFromAccount, parseRoute } from '../router.ts';
+import { backFromAccount, parseRoute, singalongPath } from '../router.ts';
 
 describe('parseRoute', () => {
   it('never lets a shared link reach the original', () => {
     expect(parseRoute('/s/abc/original')).toEqual({ name: 'shared', token: 'abc', screen: 'studio' });
+  });
+
+  it('counts the songs in a singalong link from 1', () => {
+    expect(parseRoute('/c/K7M2PQ9X')).toEqual({ name: 'singalong', code: 'k7m2pq9x', at: null });
+    expect(parseRoute(singalongPath('k7m2pq9x', 0))).toEqual({ name: 'singalong', code: 'k7m2pq9x', at: 0 });
   });
 
   it('returns from Account only to a page on this site', () => {

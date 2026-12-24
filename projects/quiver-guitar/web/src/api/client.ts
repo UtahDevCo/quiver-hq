@@ -269,6 +269,44 @@ export function getShare(token: string): Promise<ShareSnapshotResponse> {
   return requestJson<ShareSnapshotResponse>(`/api/shares/${encodeURIComponent(token)}`);
 }
 
+export interface Singalong {
+  code: string;
+  title: string;
+  songs: SongAST[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A singalong as its owner's library lists it. */
+export interface SingalongRecord {
+  code: string;
+  title: string;
+  songIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function getSingalong(code: string): Promise<Singalong> {
+  return requestJson<Singalong>(`/api/singalongs/${encodeURIComponent(code)}`);
+}
+
+export function listSingalongs(): Promise<SingalongRecord[]> {
+  return requestJson<SingalongRecord[]>('/api/singalongs');
+}
+
+/** Saving one that has a code keeps its link and swaps the songs behind it. */
+export function saveSingalong({ code, ...body }: { code?: string; title: string; songIds: string[] }): Promise<SingalongRecord> {
+  return requestJson<SingalongRecord>(code ? `/api/singalongs/${encodeURIComponent(code)}` : '/api/singalongs', {
+    method: code ? 'PUT' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteSingalong(code: string): Promise<void> {
+  return requestJson<void>(`/api/singalongs/${encodeURIComponent(code)}`, { method: 'DELETE' });
+}
+
 export function uploadMedia(file: File): Promise<MediaUploadResponse> {
   const form = new FormData();
   form.append('file', file);

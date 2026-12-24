@@ -156,6 +156,7 @@ export interface SongSummary {
   capo: number;
   bars?: number;
   publicDomain?: boolean;
+  hasWords?: boolean;
   updatedAt: string;
 }
 

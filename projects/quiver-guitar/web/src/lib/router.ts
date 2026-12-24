@@ -5,6 +5,9 @@ export type SongScreen = 'studio' | 'original' | 'campfire' | 'chords' | 'change
 export type Route =
   | { name: 'songs' }
   | { name: 'add' }
+  | { name: 'downloads' }
+  | { name: 'singalongs'; folderId: string | null }
+  | { name: 'singalong'; code: string; at: number | null }
   | { name: 'account'; returnTo: string }
   | { name: 'song'; songId: string; screen: SongScreen }
   | { name: 'shared'; token: string; screen: SongScreen };
@@ -26,6 +29,12 @@ function safeReturnPath(raw: string | null): string {
 export function parseRoute(pathname: string, search = ''): Route {
   const [head, id, screen] = pathname.split('/').filter(Boolean);
   if (head === 'add') return { name: 'add' };
+  if (head === 'downloads') return { name: 'downloads' };
+  if (head === 'singalongs') return { name: 'singalongs', folderId: new URLSearchParams(search).get('folder') };
+  if (head === 'c' && id) {
+    const number = Number(screen);
+    return { name: 'singalong', code: id.toLowerCase(), at: Number.isInteger(number) && number > 0 ? number - 1 : null };
+  }
   if (head === 'account') {
     return { name: 'account', returnTo: safeReturnPath(new URLSearchParams(search).get('return')) };
   }
@@ -39,7 +48,7 @@ export function parseRoute(pathname: string, search = ''): Route {
 }
 
 export function needsAccount(route: Route): boolean {
-  return route.name === 'add' || (route.name === 'song' && route.screen === 'original');
+  return route.name === 'add' || route.name === 'singalongs' || (route.name === 'song' && route.screen === 'original');
 }
 
 /** Where Back goes from Account. Signed out, a page that needs an account would send the visitor straight back. */
@@ -57,6 +66,16 @@ export function songPath(songId: string, screen: SongScreen = 'studio'): string 
 export function sharedPath(token: string, screen: SongScreen = 'studio'): string {
   const base = `/s/${encodeURIComponent(token)}`;
   return `${screen === 'studio' ? base : `${base}/${screen}`}${window.location.hash}`;
+}
+
+/** Singalong links count songs from 1. */
+export function singalongPath(code: string, at?: number): string {
+  return at === undefined ? `/c/${code}` : `/c/${code}/${at + 1}`;
+}
+
+/** These work from the copy on this device, so they can't wait for sign-in to be checked. */
+export function worksOffline(route: Route): boolean {
+  return route.name === 'singalong' || route.name === 'downloads';
 }
 
 const listeners = new Set<() => void>();

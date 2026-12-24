@@ -148,6 +148,13 @@ func (s *Store) initSchema(ctx context.Context) error {
 			payload_json TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS singalongs (
+			code TEXT PRIMARY KEY,
+			title TEXT NOT NULL,
+			song_ids_json TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		);`,
 		`CREATE TABLE IF NOT EXISTS songbooks (
 			id TEXT PRIMARY KEY,
 			filename TEXT NOT NULL,
@@ -435,6 +442,7 @@ func (s *Store) ListSongs(ctx context.Context, query string) ([]model.SongSummar
 			sum.Bars += len(sec.Measures)
 		}
 		sum.PublicDomain = song.Rights != nil
+		sum.HasWords = hasWords(&song)
 		summaries = append(summaries, sum)
 	}
 	return summaries, rows.Err()
@@ -784,6 +792,59 @@ func (s *Store) ListShares(ctx context.Context, songID string) ([]model.ShareSna
 
 func (s *Store) ForgetShare(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM shares WHERE id = ?`, id)
+	return err
+}
+
+func hasWords(song *model.SongAST) bool {
+	for _, section := range song.Sections {
+		for _, m := range section.Measures {
+			for _, b := range m.Beats {
+				if strings.TrimSpace(b.Lyric) != "" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (s *Store) SaveSingalong(ctx context.Context, rec *model.SingalongRecord) error {
+	ids, err := json.Marshal(rec.SongIDs)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `
+		INSERT INTO singalongs (code, title, song_ids_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(code) DO UPDATE SET title = excluded.title, song_ids_json = excluded.song_ids_json, updated_at = excluded.updated_at
+	`, rec.Code, rec.Title, string(ids), rec.CreatedAt, rec.UpdatedAt)
+	return err
+}
+
+func (s *Store) ListSingalongs(ctx context.Context) ([]model.SingalongRecord, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT code, title, song_ids_json, created_at, updated_at FROM singalongs ORDER BY updated_at DESC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []model.SingalongRecord{}
+	for rows.Next() {
+		var rec model.SingalongRecord
+		var ids string
+		if err := rows.Scan(&rec.Code, &rec.Title, &ids, &rec.CreatedAt, &rec.UpdatedAt); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(ids), &rec.SongIDs); err != nil {
+			return nil, fmt.Errorf("decode singalong %s: %w", rec.Code, err)
+		}
+		out = append(out, rec)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DeleteSingalong(ctx context.Context, code string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM singalongs WHERE code = ?`, code)
 	return err
 }
 

@@ -101,6 +101,7 @@ func (t *tenants) get(uid string) (*tenant, error) {
 	created.srv = &Server{
 		Store:              store,
 		Shares:             t.base.Shares,
+		Singalongs:         t.base.Singalongs,
 		DataDir:            userFiles,
 		Mode:               t.base.Mode,
 		FirebaseProjectID:  t.base.FirebaseProjectID,

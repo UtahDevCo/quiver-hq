@@ -46,7 +46,14 @@ function useBarClock(song: SongAST, speed: number) {
   return { bar, setBar, running, setRunning, atEnd: bar >= total - 1 };
 }
 
-export function CampfireScreen({ song, token }: { song: SongAST; token?: string }) {
+interface CampfireScreenProps {
+  song: SongAST;
+  token?: string;
+  /** Set when the song is part of a shared singalong, which has words and chords but no score. */
+  singalong?: { home: string; next?: { href: string; title: string } };
+}
+
+export function CampfireScreen({ song, token, singalong }: CampfireScreenProps) {
   const { tuning } = useSession();
   const [capo, setCapo] = useCapo(song);
   const [shapesOn, setShapesOn] = useStored('campfire-shapes', true);
@@ -69,7 +76,8 @@ export function CampfireScreen({ song, token }: { song: SongAST; token?: string 
     if (!clock.running && clock.atEnd) clock.setBar(0);
     clock.setRunning(!clock.running);
   };
-  const back = screenPath(song.id, token);
+  const back = singalong?.home ?? screenPath(song.id, token);
+  const backLabel = singalong ? 'All songs' : 'Full score';
   return (
     <div data-print-flow className="flex h-dvh flex-col text-[18px] font-semibold">
       <header data-chrome className="flex min-h-18 shrink-0 items-center gap-7 bg-red px-8 text-white max-sm:gap-4 max-sm:px-[18px]">
@@ -79,11 +87,11 @@ export function CampfireScreen({ song, token }: { song: SongAST; token?: string 
             {shapesOn ? 'Hide shapes' : 'Show shapes'}
           </button>
         )}
-        <button type="button" onClick={() => window.print()} className={`min-h-18 shrink-0 font-bold max-sm:text-base ${shapes.length === 0 ? 'ml-auto' : ''}`}>
+        <button type="button" onClick={() => window.print()} className={`min-h-18 shrink-0 font-bold max-sm:text-base ${shapes.length === 0 ? 'ml-auto' : ''} ${singalong ? 'max-sm:hidden' : ''}`}>
           Print
         </button>
         <Link href={back} className="flex min-h-18 shrink-0 items-center font-bold max-sm:text-base">
-          Full score
+          {backLabel}
         </Link>
       </header>
       <h1 className="type-title hidden text-[32px] print:block">{song.title}</h1>
@@ -120,10 +128,15 @@ export function CampfireScreen({ song, token }: { song: SongAST; token?: string 
           ))
         ) : (
           <div className="mx-8 max-w-xl max-sm:mx-[18px]">
-            <Message kind="empty" title="No words in this one" action="Full score" onAction={() => navigate(back)}>
-              It’s an instrumental. Play it from the full score.
+            <Message kind="empty" title="No words in this one" action={backLabel} onAction={() => navigate(back)}>
+              {singalong ? 'Whoever shared it hasn’t added them yet.' : 'It’s an instrumental. Play it from the full score.'}
             </Message>
           </div>
+        )}
+        {singalong?.next && (
+          <Link data-chrome href={singalong.next.href} className="mx-8 mt-8 flex min-h-20 items-center bg-navy px-6 text-[24px] font-extrabold text-white max-sm:mx-[18px] max-sm:text-[20px]">
+            Next: {singalong.next.title}
+          </Link>
         )}
       </main>
       <footer data-chrome className="flex min-h-dock-touch shrink-0 items-stretch bg-navy text-white">
