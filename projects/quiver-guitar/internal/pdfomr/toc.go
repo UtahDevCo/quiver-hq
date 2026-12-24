@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,21 +17,45 @@ import (
 )
 
 // ExtractTOC extracts a table of contents for a PDF songbook.
-// If GEMINI_API_KEY is configured and pdftoppm can render the opening pages, it queries
-// Gemini Vision (gemini-2.5-flash) to parse the printed TOC; otherwise it falls back
-// deterministically to a local TOC builder.
-func ExtractTOC(pdfPath string, filename string, pageCount int) []model.SongbookTOCEntry {
+// With a Gemini key it reads the printed contents from the opening pages. Without one, or
+// when that fails, the whole file is listed as a single song.
+func ExtractTOC(pdfPath, filename string, pageCount int, apiKey, modelName string) []model.SongbookTOCEntry {
 	if pageCount < 1 {
 		pageCount = 1
 	}
 
-	if apiKey := strings.TrimSpace(os.Getenv("GEMINI_API_KEY")); apiKey != "" && pdfPath != "" {
-		if entries, err := extractTOCWithGemini(apiKey, pdfPath, pageCount); err == nil && len(entries) > 0 {
-			return entries
-		}
+	local := buildLocalTOC(filename, pageCount)
+	if len(local) > 1 || pageCount < minContentsPages || apiKey == "" || pdfPath == "" {
+		return local
 	}
+	entries, err := extractTOCWithGemini(apiKey, modelName, pdfPath, pageCount)
+	if err != nil {
+		log.Printf("songbook contents: %v", err)
+		return local
+	}
+	if entries = usableEntries(entries, pageCount); len(entries) == 0 {
+		return local
+	}
+	return entries
+}
 
-	return buildLocalTOC(filename, pageCount)
+// A shorter PDF is taken to be one song, which saves the reader's key a call.
+const minContentsPages = 13
+
+const maxContentsPages = 8
+
+// usableEntries drops songs without a name and keeps page numbers inside the book.
+func usableEntries(entries []model.SongbookTOCEntry, pageCount int) []model.SongbookTOCEntry {
+	out := make([]model.SongbookTOCEntry, 0, len(entries))
+	for _, e := range entries {
+		if strings.TrimSpace(e.Title) == "" {
+			continue
+		}
+		e.StartPage = min(max(e.StartPage, 1), pageCount)
+		e.EndPage = min(max(e.EndPage, e.StartPage), pageCount)
+		out = append(out, e)
+	}
+	return out
 }
 
 var popAcousticTOC = []model.SongbookTOCEntry{
@@ -107,14 +132,14 @@ func cleanTitleFromFilename(filename string) string {
 	return strings.Join(words, " ")
 }
 
-func extractTOCWithGemini(apiKey, pdfPath string, pageCount int) ([]model.SongbookTOCEntry, error) {
+func extractTOCWithGemini(apiKey, modelName, pdfPath string, pageCount int) ([]model.SongbookTOCEntry, error) {
 	tmpDir, err := os.MkdirTemp("", "quiver-toc-*")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(tmpDir)
 
-	lastTOCPage := 4
+	lastTOCPage := maxContentsPages
 	if pageCount < lastTOCPage {
 		lastTOCPage = pageCount
 	}
@@ -127,9 +152,10 @@ func extractTOCWithGemini(apiKey, pdfPath string, pageCount int) ([]model.Songbo
 		{
 			"type": "text",
 			"text": fmt.Sprintf(
-				"Extract the songbook Table of Contents from these pages (total PDF pages: %d). "+
+				"Extract the songbook Table of Contents. These are the first %d pages of a PDF with %d pages, in order. "+
+					"startPage and endPage are positions in the PDF, where the first image is page 1. Printed page numbers often differ: work out the offset from a page number you can see and apply it. A song ends on the page before the next one starts. "+
 					"Return ONLY a JSON array of objects with fields: title (string), artist (string), startPage (int), endPage (int), keySignature (string, e.g. \"G\" or \"Bm\"), tempo (number, BPM), tuningId (string, default \"e-standard\"), capo (int).",
-				pageCount,
+				len(pngs), pageCount,
 			),
 		},
 	}
@@ -145,7 +171,6 @@ func extractTOCWithGemini(apiKey, pdfPath string, pageCount int) ([]model.Songbo
 		})
 	}
 
-	modelName := strings.TrimSpace(os.Getenv("GEMINI_OMR_MODEL"))
 	if modelName == "" {
 		modelName = "gemini-4-hydrogen"
 	}

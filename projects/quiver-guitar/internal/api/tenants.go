@@ -107,6 +107,7 @@ func (t *tenants) get(uid string) (*tenant, error) {
 		KMSKey:             t.base.KMSKey,
 		KeyVault:           t.base.KeyVault,
 		LibraryStore:       t.base.LibraryStore,
+		Uploads:            t.base.Uploads,
 		transcribeProgress: make(map[string]pdfomr.OMRProgress),
 		persist:            created.persist,
 	}

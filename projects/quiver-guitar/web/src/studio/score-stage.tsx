@@ -12,6 +12,7 @@ export function ScoreStage({ studio, view }: { studio: Studio; view: StageView }
   const shown = writer.suggestion && writer.showAfter ? writer.suggestion.after : song;
   return (
     <main data-print-flow className="relative min-h-0 min-w-0 flex-1 bg-white">
+      <h1 className="type-title mb-4 hidden text-[32px] print:block">{song.title}</h1>
       <ScoreView
         player={player}
         hidden={view !== 'score'}

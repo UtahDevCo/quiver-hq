@@ -26,14 +26,16 @@ export interface ImportedSong {
 
 export type Step =
   | { name: 'choose' }
-  | { name: 'reading'; file: string }
+  | { name: 'reading'; file: string; sent?: number }
   | { name: 'review'; book: Songbook }
   | { name: 'importing'; songs: ImportedSong[]; transcribe: boolean };
 
 export type FileProblem = { title: string; body: string };
 
-/** Hosting refuses anything over 32 MB. The rest of the request needs a little room. */
-const MAX_UPLOAD_BYTES = 31 * 1024 * 1024;
+const MAX_PDF_BYTES = 1024 ** 3;
+const MAX_SONG_FILE_BYTES = 20 * 1024 * 1024;
+/** One song rarely runs longer, so a longer PDF is a book whose contents we couldn't read. */
+const LONGEST_SONG_PAGES = 12;
 const GUITAR_PRO = /\.(gp|gp3|gp4|gp5|gpx)$/i;
 const OPENS_DIRECTLY = /\.(json|musicxml|xml)$/i;
 export const ACCEPT = '.json,.musicxml,.xml,.gp,.gp3,.gp4,.gp5,.gpx,.pdf';
@@ -76,8 +78,8 @@ export function useImport() {
 
   const readFile = async (file: File) => {
     if (file.name.toLowerCase().endsWith('.pdf')) {
-      const book = await uploadSongbook(file);
-      if ((book.toc ?? []).length !== 1) return review(book);
+      const book = await uploadSongbook(file, (sent) => setStep({ name: 'reading', file: file.name, sent }));
+      if ((book.toc ?? []).length !== 1 || book.pageCount > LONGEST_SONG_PAGES) return review(book);
       const { song } = await splitSongbookEntry(book.id, 0, { transcribe: false });
       void reloadSongs();
       return navigate(songPath(song.id, 'original'));
@@ -95,8 +97,11 @@ export function useImport() {
     if (!isPdf && !GUITAR_PRO.test(file.name) && !OPENS_DIRECTLY.test(file.name)) {
       return setProblem({ title: 'This file can’t be opened', body: 'Use Guitar Pro, MusicXML, JSON or PDF.' });
     }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      return setProblem({ title: 'This file is too big', body: 'The limit is 31 MB. Split the PDF into smaller files, then add them one at a time.' });
+    if (isPdf && file.size > MAX_PDF_BYTES) {
+      return setProblem({ title: 'This file is too big', body: 'The limit is 1 GB. Split the PDF into smaller files, then add them one at a time.' });
+    }
+    if (!isPdf && file.size > MAX_SONG_FILE_BYTES) {
+      return setProblem({ title: 'This file is too big', body: 'The limit for a song file is 20 MB.' });
     }
     setStep({ name: 'reading', file: file.name });
     try {

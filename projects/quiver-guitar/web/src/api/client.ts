@@ -101,9 +101,23 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
-/** Uploads, PDF pages and recordings belong to one account, so an <img> or <audio> URL cannot load them. */
+/**
+ * Uploads, PDF pages and recordings belong to one account, so an <img> or <audio> URL cannot load them.
+ * An answer can't be over 32 MB, so a server that names the file's size is sending it in pieces.
+ */
 export async function fetchPrivateFile(url: string): Promise<Blob> {
-  return (await requestWithAuth(url)).blob();
+  const pieces: Blob[] = [];
+  let have = 0;
+  let total = 0;
+  do {
+    const res = await requestWithAuth(`${url}?from=${have}`);
+    const piece = await res.blob();
+    total = Number(res.headers.get('X-File-Size') ?? piece.size);
+    if (piece.size === 0 && have < total) throw new Error('The file stopped part way. Try again.');
+    pieces.push(piece);
+    have += piece.size;
+  } while (have < total);
+  return new Blob(pieces, { type: pieces[0].type });
 }
 
 export function getHealth(): Promise<HealthResponse> {
@@ -268,12 +282,43 @@ export function listSongbooks(): Promise<Songbook[]> {
   return requestJson<Songbook[]>('/api/songbooks');
 }
 
-export function uploadSongbook(file: File): Promise<Songbook> {
+/** Hosting refuses a request over 32 MB, and the rest of the request needs a little room. */
+const MAX_REQUEST_BYTES = 31 * 1024 * 1024;
+
+export async function uploadSongbook(file: File, onProgress: (sent: number) => void): Promise<Songbook> {
+  if (file.size > MAX_REQUEST_BYTES) {
+    const { id, uploadUrl } = await requestJson<{ id: string; uploadUrl: string }>('/api/songbooks/uploads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ size: file.size }),
+    });
+    if (uploadUrl) {
+      await sendFile(uploadUrl, file, onProgress);
+      return requestJson<Songbook>(`/api/songbooks/uploads/${id}/finish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name }),
+      });
+    }
+  }
   const form = new FormData();
   form.append('file', file);
   return requestJson<Songbook>('/api/songbooks/upload', {
     method: 'POST',
     body: form,
+  });
+}
+
+/** fetch can't report how much has been sent. */
+function sendFile(url: string, file: File, onProgress: (sent: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stopped = () => reject(new Error('The upload stopped part way. Check your connection, then try again.'));
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.upload.onprogress = (e) => onProgress(e.loaded / file.size);
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : stopped());
+    xhr.onerror = stopped;
+    xhr.send(file);
   });
 }
 

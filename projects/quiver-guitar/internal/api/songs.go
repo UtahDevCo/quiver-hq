@@ -417,7 +417,31 @@ func (s *Server) handleGetSongSource(w http.ResponseWriter, r *http.Request) {
 		safeHeaderName = "source"
 	}
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, safeHeaderName))
+	if from := r.URL.Query().Get("from"); from != "" {
+		serveFilePiece(w, f, stat.Size(), from)
+		return
+	}
 	http.ServeContent(w, r, safeHeaderName, stat.ModTime(), f)
+}
+
+const filePieceBytes = 16 << 20
+
+// serveFilePiece answers with part of a file. Hosting drops Range headers and refuses
+// responses over 32 MB, so the page asks for one offset at a time.
+func serveFilePiece(w http.ResponseWriter, f io.ReadSeeker, size int64, from string) {
+	start, err := strconv.ParseInt(from, 10, 64)
+	if err != nil || start < 0 || start > size {
+		writeError(w, http.StatusBadRequest, "invalid offset")
+		return
+	}
+	if _, err := f.Seek(start, io.SeekStart); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to read source file")
+		return
+	}
+	n := min(size-start, filePieceBytes)
+	w.Header().Set("X-File-Size", strconv.FormatInt(size, 10))
+	w.Header().Set("Content-Length", strconv.FormatInt(n, 10))
+	_, _ = io.CopyN(w, f, n)
 }
 
 func (s *Server) resolveSongSource(ctx context.Context, song *model.SongAST) (songSourceInfoResponse, string, bool) {

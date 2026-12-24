@@ -22,6 +22,11 @@ import (
 // startHosted runs the hosted app. The bearer token is taken as the user id.
 func startHosted(t *testing.T, filesDir string) *httptest.Server {
 	t.Helper()
+	return startHostedWith(t, filesDir, func(*Server) {})
+}
+
+func startHostedWith(t *testing.T, filesDir string, configure func(*Server)) *httptest.Server {
+	t.Helper()
 	t.Setenv("QUIVER_FILES_DIR", filesDir)
 	dataDir := t.TempDir()
 	store, err := db.OpenShared(filepath.Join(dataDir, "public.db"))
@@ -39,6 +44,7 @@ func startHosted(t *testing.T, filesDir string) *httptest.Server {
 		}
 		return token, "", nil
 	}
+	configure(srv)
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(func() {
 		ts.Close()

@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -138,7 +139,7 @@ func TestCrossValidateNotes(t *testing.T) {
 func TestExtractTOCAndSyntheticStrip(t *testing.T) {
 	t.Setenv("GEMINI_API_KEY", "")
 
-	popTOC := ExtractTOC("", "pop-acoustic-standards.pdf", 120)
+	popTOC := ExtractTOC("", "pop-acoustic-standards.pdf", 120, "", "")
 	if len(popTOC) != 15 {
 		t.Fatalf("expected 15 pop standards TOC entries, got %d", len(popTOC))
 	}
@@ -149,7 +150,7 @@ func TestExtractTOCAndSyntheticStrip(t *testing.T) {
 		t.Fatalf("unexpected last pop TOC entry: %+v", popTOC[14])
 	}
 
-	singleTOC := ExtractTOC("", "my-fingerstyle-chart.pdf", 6)
+	singleTOC := ExtractTOC("", "my-fingerstyle-chart.pdf", 6, "", "")
 	if len(singleTOC) != 1 || singleTOC[0].StartPage != 1 || singleTOC[0].EndPage != 6 {
 		t.Fatalf("unexpected single TOC: %+v", singleTOC)
 	}
@@ -619,5 +620,17 @@ func TestEstimateProviderCostUSD(t *testing.T) {
 	}
 	if got := EstimateProviderCostUSD("openai", "gpt-4.1-mini", 1_000_000, 1_000_000); got != 2.0 {
 		t.Fatalf("gpt-4.1-mini cost=%v, want 2.0", got)
+	}
+}
+
+func TestUsableEntriesStayInsideTheBook(t *testing.T) {
+	got := usableEntries([]model.SongbookTOCEntry{
+		{Title: "First", StartPage: 0, EndPage: 4},
+		{Title: " ", StartPage: 5, EndPage: 6},
+		{Title: "Last", StartPage: 18, EndPage: 40},
+	}, 20)
+	want := []model.SongbookTOCEntry{{Title: "First", StartPage: 1, EndPage: 4}, {Title: "Last", StartPage: 18, EndPage: 20}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

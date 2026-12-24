@@ -53,6 +53,10 @@ func DetectPageCount(pdfPath string) int {
 	}
 
 	// Lightweight fallback: scan raw PDF bytes for /Type /Page objects (excluding /Pages).
+	// It reads the whole file into memory, so a big damaged one is left at 1.
+	if info, err := os.Stat(pdfPath); err != nil || info.Size() > 64<<20 {
+		return 1
+	}
 	data, err := os.ReadFile(pdfPath)
 	if err == nil && len(data) > 0 {
 		matches := pdfPageObjRe.FindAllIndex(data, -1)

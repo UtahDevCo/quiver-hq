@@ -79,14 +79,18 @@ export function CampfireScreen({ song, token }: { song: SongAST; token?: string 
             {shapesOn ? 'Hide shapes' : 'Show shapes'}
           </button>
         )}
-        <Link href={back} className={`flex min-h-18 shrink-0 items-center font-bold max-sm:text-base ${shapes.length === 0 ? 'ml-auto' : ''}`}>
+        <button type="button" onClick={() => window.print()} className={`min-h-18 shrink-0 font-bold max-sm:text-base ${shapes.length === 0 ? 'ml-auto' : ''}`}>
+          Print
+        </button>
+        <Link href={back} className="flex min-h-18 shrink-0 items-center font-bold max-sm:text-base">
           Full score
         </Link>
       </header>
+      <h1 className="type-title hidden text-[32px] print:block">{song.title}</h1>
       {shapesOn && shapes.length > 0 && (
         <section
           aria-label="Chord shapes"
-          className="grid max-h-[32%] shrink-0 grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-4 overflow-y-auto bg-blue px-8 py-[18px] max-sm:grid-cols-[repeat(auto-fill,minmax(104px,1fr))] max-sm:gap-2 max-sm:px-[18px]"
+          className="grid max-h-[32%] shrink-0 print:max-h-none print:overflow-visible print:px-4 grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-4 overflow-y-auto bg-blue px-8 py-[18px] max-sm:grid-cols-[repeat(auto-fill,minmax(104px,1fr))] max-sm:gap-2 max-sm:px-[18px]"
         >
           {shapes.map((s) => (
             <div key={s.chord} className="flex items-center gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-1">
@@ -105,11 +109,11 @@ export function CampfireScreen({ song, token }: { song: SongAST; token?: string 
               type="button"
               aria-current={i === current || undefined}
               onClick={() => clock.setBar(line.from)}
-              className={`flex w-full flex-wrap px-8 pt-3.5 pb-[18px] text-left max-sm:px-[18px] ${i === current ? 'bg-navy text-white' : ''}`}
+              className={`flex w-full flex-wrap px-8 pt-3.5 pb-[18px] break-inside-avoid text-left max-sm:px-[18px] print:px-0 ${i === current ? 'bg-navy text-white print:bg-white print:text-navy' : ''}`}
             >
               <LyricBits
                 line={line}
-                chordClass={`text-[38px] leading-[42px] [font-stretch:110%] max-sm:text-[26px] max-sm:leading-[30px] ${i === current ? 'text-blue' : 'text-red'}`}
+                chordClass={`text-[38px] leading-[42px] [font-stretch:110%] max-sm:text-[26px] max-sm:leading-[30px] ${i === current ? 'text-blue print:text-red' : 'text-red'}`}
                 wordClass="mt-1 text-[41px] leading-[50px] tracking-[-0.01em] max-sm:text-[28px] max-sm:leading-[36px]"
               />
             </button>

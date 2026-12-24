@@ -93,16 +93,6 @@ function contentFor(name: PanelName, s: Studio, token?: string): PanelContent {
       };
     case 'export':
       return { title: 'Export', hint: 'Take this song to another app.', body: <ExportPanel song={song} tuning={tuning} /> };
-    case 'print':
-      return {
-        title: 'Print',
-        hint: 'Prints the view you’re in, without any controls.',
-        body: (
-          <button type="button" onClick={() => window.print()} className="btn-second w-full">
-            Print
-          </button>
-        ),
-      };
   }
 }
 

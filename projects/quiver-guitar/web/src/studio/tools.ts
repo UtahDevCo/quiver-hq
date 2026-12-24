@@ -1,4 +1,5 @@
 import { navigate, sharedPath, songPath, type SongScreen } from '@/lib/router.ts';
+import { hasOriginalPdf } from '@/lib/song-shape.ts';
 import type { Task } from './dock.tsx';
 import type { Tool } from './tool-row.tsx';
 import type { Studio } from './use-studio.ts';
@@ -38,13 +39,13 @@ export function toolsFor(task: Task, s: Studio, go: (screen: SongScreen) => void
   if (task === 'write') {
     return [
       { kind: 'panel', label: 'Notes', panel: 'notes' },
-      { kind: 'action', label: 'Check against PDF', onClick: () => go('original') },
+      { kind: 'action', label: hasOriginalPdf(s.song) ? 'Check against PDF' : 'Add the original PDF', onClick: () => go('original') },
     ];
   }
   return [
     ...(s.shared ? [] : [{ kind: 'panel', label: 'Share a link', panel: 'share' } as const]),
     { kind: 'panel', label: 'Export', panel: 'export' },
-    { kind: 'panel', label: 'Print', panel: 'print' },
+    { kind: 'action', label: 'Print', onClick: () => window.print() },
   ];
 }
 

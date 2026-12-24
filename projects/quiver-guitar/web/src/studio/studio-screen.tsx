@@ -1,6 +1,7 @@
 import type { SongAST } from '@music-core';
 import { capoLabel, pitchSentence, tuningLabel } from '@/lib/music-text.ts';
 import { openAccount, songPath, type SongScreen } from '@/lib/router.ts';
+import { hasOriginalPdf } from '@/lib/song-shape.ts';
 import { PHONE, useMedia } from '@/lib/use-media.ts';
 import type { SongDocument } from '@/state/song-document.ts';
 import { BackLink } from '@/ui/header-bar.tsx';
@@ -81,16 +82,16 @@ function StudioHeader({ studio, token }: { studio: Studio; token?: string }) {
   const tab = 'flex min-h-header shrink-0 items-center px-4 font-bold whitespace-nowrap';
   const quiet = 'flex min-h-12 shrink-0 items-center px-2.5 font-semibold';
   return (
-    <header data-chrome className="flex min-h-header shrink-0 items-center gap-x-[22px] bg-red pl-6 text-white max-lg:flex-wrap max-lg:pl-4">
+    <header data-chrome className="flex min-h-header shrink-0 items-center gap-x-[22px] bg-red pl-6 text-white max-xl:flex-wrap max-xl:pl-4">
       {token ? (
         <span className="text-[20px] font-black [font-stretch:115%]">Quiver</span>
       ) : (
         <BackLink href="/">Songs</BackLink>
       )}
-      <h1 title={song.title} className="type-title max-w-[400px] min-w-0 shrink-0 truncate text-title max-lg:max-w-[60%]">
+      <h1 title={song.title} className="type-title max-w-[400px] min-w-[130px] truncate text-title max-xl:max-w-[60%]">
         {song.title}
       </h1>
-      <p className="min-w-0 leading-tight">
+      <p className="min-w-[200px] leading-tight">
         <button
           type="button"
           aria-expanded={studio.panel === 'tuning'}
@@ -101,7 +102,7 @@ function StudioHeader({ studio, token }: { studio: Studio; token?: string }) {
         </button>
         . {pitchSentence(song, tuning, capo)}
       </p>
-      <nav aria-label="Views" className="ml-auto flex shrink-0 overflow-x-auto pr-3 no-scrollbar max-lg:ml-0 max-lg:-mx-4 max-lg:w-[calc(100%+16px)]">
+      <nav aria-label="Views" className="ml-auto flex shrink-0 overflow-x-auto pr-3 no-scrollbar max-xl:-ml-4 max-xl:w-[calc(100%+16px)]">
         {VIEWS.map((v) => (
           <button
             key={v.id}
@@ -113,7 +114,7 @@ function StudioHeader({ studio, token }: { studio: Studio; token?: string }) {
             {v.label}
           </button>
         ))}
-        {!token && signedIn && (
+        {!token && signedIn && hasOriginalPdf(song) && (
           <Link href={songPath(song.id, 'original')} className={tab}>
             Original
           </Link>
@@ -121,7 +122,10 @@ function StudioHeader({ studio, token }: { studio: Studio; token?: string }) {
         <Link href={screenPath(song.id, token, 'campfire')} className={tab}>
           Campfire
         </Link>
-        <button type="button" onClick={studio.enterFocus} className={`${quiet} ml-3.5 max-lg:ml-auto`}>
+        <button type="button" onClick={() => window.print()} className={`${quiet} ml-3.5 max-xl:ml-auto`}>
+          Print
+        </button>
+        <button type="button" onClick={studio.enterFocus} className={quiet}>
           Focus
         </button>
         {!token && (

@@ -59,9 +59,23 @@ func (s *Server) handleUploadSongbook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.saveSongbook(w, r, filepath.Base(header.Filename), func(dest string) error {
+		out, err := os.Create(dest)
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(out, io.LimitReader(file, maxSongbookBytes)); err != nil {
+			_ = out.Close()
+			return err
+		}
+		return out.Close()
+	})
+}
+
+// saveSongbook records a PDF as a songbook. place puts the file at the path it's given.
+func (s *Server) saveSongbook(w http.ResponseWriter, r *http.Request, baseName string, place func(dest string) error) {
 	// Reuse existing songbook ID if re-uploading the same filename so all previously
 	// imported songs immediately point to the refreshed, complete PDF.
-	baseName := filepath.Base(header.Filename)
 	bookID := uuid.NewString()
 	if existingBooks, listErr := s.Store.ListSongbooks(r.Context()); listErr == nil {
 		for _, existing := range existingBooks {
@@ -79,24 +93,15 @@ func (s *Server) handleUploadSongbook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pdfPath := filepath.Join(bookDir, "source.pdf")
-	out, err := os.Create(pdfPath)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to create songbook file")
-		return
-	}
-	const maxSongbookBytes = 1 << 30 // 1 GiB
-	if _, err := io.Copy(out, io.LimitReader(file, maxSongbookBytes)); err != nil {
-		_ = out.Close()
+	if err := place(pdfPath); err != nil {
+		log.Printf("songbook: %v", err)
 		writeError(w, http.StatusInternalServerError, "failed to save songbook file")
-		return
-	}
-	if err := out.Close(); err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to finalize songbook file")
 		return
 	}
 
 	pageCount := pdfomr.DetectPageCount(pdfPath)
-	toc := pdfomr.ExtractTOC(pdfPath, header.Filename, pageCount)
+	apiKey, modelName := s.resolveGeminiConfig(r.Context())
+	toc := pdfomr.ExtractTOC(pdfPath, baseName, pageCount, apiKey, modelName)
 
 	// If local Pop Standards TOC was detected on a placeholder/small test PDF, ensure pageCount covers it.
 	for _, entry := range toc {
@@ -105,10 +110,10 @@ func (s *Server) handleUploadSongbook(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	title := deriveSongbookTitle(header.Filename)
+	title := deriveSongbookTitle(baseName)
 	sb := &model.Songbook{
 		ID:        bookID,
-		Filename:  filepath.Base(header.Filename),
+		Filename:  baseName,
 		Title:     title,
 		PageCount: pageCount,
 		TOC:       toc,
@@ -253,6 +258,7 @@ func (s *Server) handleSplitSongbook(w http.ResponseWriter, r *http.Request) {
 	if existingSong != nil {
 		songID = existingSong.ID
 	}
+	shouldTranscribe := req.Transcribe == nil || *req.Transcribe
 	stripsDir := filepath.Join(s.DataDir, "strips")
 	if err := os.MkdirAll(stripsDir, 0o755); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to prepare strips directory")
@@ -288,7 +294,12 @@ func (s *Server) handleSplitSongbook(w http.ResponseWriter, r *http.Request) {
 		renderStart = 1
 		renderEnd = focusedPageCount
 	}
-	if renderedPages, err := pdfomr.RenderPagesToPNG(renderSrc, renderStart, renderEnd, pagesDir); err == nil && len(renderedPages) > 0 {
+	// Slow on the mounted bucket, and nothing reads the strips until the song is transcribed.
+	var renderedPages []string
+	if shouldTranscribe {
+		renderedPages, _ = pdfomr.RenderPagesToPNG(renderSrc, renderStart, renderEnd, pagesDir)
+	}
+	if len(renderedPages) > 0 {
 		for pIdx, pagePNG := range renderedPages {
 			pageNum := renderStart + pIdx
 			prefix := fmt.Sprintf("%s_p%03d", stripPrefix(songID), pageNum)
@@ -305,7 +316,7 @@ func (s *Server) handleSplitSongbook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Clean fallback: generate deterministic reference strips if pdftoppm is unavailable or PDF had no extractable systems.
-	if len(generatedStrips) == 0 {
+	if shouldTranscribe && len(generatedStrips) == 0 {
 		numStrips := 3
 		for i := 0; i < numStrips; i++ {
 			barStart := i * 4
@@ -381,7 +392,6 @@ func (s *Server) handleSplitSongbook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Attempt real Vision OMR transcription if an API key is configured for the active provider.
-	shouldTranscribe := req.Transcribe == nil || *req.Transcribe
 	provider, apiKey, modelName := s.resolveActiveOMRConfig(r.Context())
 	transcribed := false
 	warning := ""

@@ -52,7 +52,7 @@ export function ChordChart({ song, tuning, capo, concertNames, at, phone, onSeek
         aria-current={active || undefined}
         onClick={() => onSeek({ bar: span.bar, beat: span.beat })}
         style={style}
-        className={`@container flex flex-col justify-between border-r-2 border-b-2 border-navy p-3.5 text-left ${active ? 'bg-red text-white' : ''} ${extra}`}
+        className={`@container flex flex-col justify-between border-r-2 border-b-2 border-navy p-3.5 text-left ${active ? 'bg-red text-white print:bg-white print:text-navy' : ''} ${extra}`}
       >
         <span className="flex w-full flex-wrap items-start gap-x-1 gap-y-2">
           <span
@@ -68,13 +68,13 @@ export function ChordChart({ song, tuning, capo, concertNames, at, phone, onSeek
   };
 
   if (phone) {
-    return <div className="grid grid-cols-2 border-t-2 border-navy">{spans.map((s) => cell(s, 'min-h-[104px] min-w-0'))}</div>;
+    return <div className="grid grid-cols-2 border-t-2 border-navy">{spans.map((s) => cell(s, 'min-h-[104px] min-w-0 break-inside-avoid'))}</div>;
   }
   return (
     <div className="mt-1.5 border-t-2 border-navy">
       {rows.map((row) => (
-        <div key={`${row[0].bar}:${row[0].beat}`} className="flex flex-wrap">
-          {row.map((s) => cell(s, `min-h-[172px] print:min-w-0 ${roomFor(s.chord)}`, { flex: `${s.width} 1 0` }))}
+        <div key={`${row[0].bar}:${row[0].beat}`} className="flex break-inside-avoid flex-wrap">
+          {row.map((s) => cell(s, `min-h-[172px] print:min-h-[130px] ${roomFor(s.chord)}`, { flex: `${s.width * 100} 1 0` }))}
         </div>
       ))}
     </div>

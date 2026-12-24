@@ -64,6 +64,11 @@ func (s *FirestoreLibraryStore) libraryPrefsDocURL(uid string) string {
 	)
 }
 
+// AccessToken returns the service account's token, cached until it nears expiry.
+func (s *FirestoreLibraryStore) AccessToken(ctx context.Context) (string, error) {
+	return s.getAccessToken(ctx)
+}
+
 func (s *FirestoreLibraryStore) getAccessToken(ctx context.Context) (string, error) {
 	if override := strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_ACCESS_TOKEN")); override != "" {
 		return override, nil

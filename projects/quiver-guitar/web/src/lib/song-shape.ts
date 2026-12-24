@@ -27,6 +27,11 @@ export function barCount(song: SongAST): number {
   return song.sections.reduce((n, s) => n + s.measures.length, 0);
 }
 
+/** Whether there's a PDF to look at. Songs added from other files keep those, but have no page to show. */
+export function hasOriginalPdf(song: SongAST): boolean {
+  return song.sourceDocument?.kind === 'pdf';
+}
+
 /** Every beat in order, each carrying the chord that is sounding over it. */
 export function flattenBeats(song: SongAST): FlatBeat[] {
   const out: FlatBeat[] = [];

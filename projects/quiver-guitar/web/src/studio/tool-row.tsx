@@ -11,8 +11,7 @@ export type PanelName =
   | 'next'
   | 'notes'
   | 'share'
-  | 'export'
-  | 'print';
+  | 'export';
 
 /** A switch turns something on. A panel tool opens beside the score. A link goes to another screen. */
 export type Tool =

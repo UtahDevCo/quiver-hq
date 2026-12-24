@@ -6,6 +6,8 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -52,5 +54,22 @@ func TestSongOriginalCanBeReplacedAndRemoved(t *testing.T) {
 	}
 	if status, _ := call(t, ts, "ann", http.MethodGet, path, "", nil); status != http.StatusNotFound {
 		t.Fatalf("read after remove: got %d, want 404", status)
+	}
+}
+
+func TestLargeOriginalComesInPieces(t *testing.T) {
+	content := bytes.Repeat([]byte("0123456789abcdef"), filePieceBytes/16)
+	content = append(content, "tail"...)
+	var got []byte
+	for len(got) < len(content) {
+		rec := httptest.NewRecorder()
+		serveFilePiece(rec, bytes.NewReader(content), int64(len(content)), strconv.Itoa(len(got)))
+		if rec.Code != http.StatusOK || rec.Header().Get("X-File-Size") != strconv.Itoa(len(content)) || rec.Body.Len() == 0 {
+			t.Fatalf("piece at %d: %d, %v", len(got), rec.Code, rec.Header())
+		}
+		got = append(got, rec.Body.Bytes()...)
+	}
+	if !bytes.Equal(got, content) {
+		t.Fatal("pieces don't add up to the file")
 	}
 }

@@ -6,7 +6,8 @@ import { ACCEPT, type SongImport } from './use-import.ts';
 export function ChooseFile({ flow }: { flow: SongImport }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
-  const reading = flow.step.name === 'reading' ? flow.step.file : null;
+  const reading = flow.step.name === 'reading' ? flow.step : null;
+  const uploading = reading?.sent !== undefined && reading.sent < 1;
   const drop = (e: DragEvent) => {
     e.preventDefault();
     setOver(false);
@@ -33,8 +34,10 @@ export function ChooseFile({ flow }: { flow: SongImport }) {
       >
         {reading ? (
           <div role="status">
-            <h2 className="type-heading text-page">Reading {reading}</h2>
-            <p className="mt-2 text-[18px]">A big songbook can take a minute.</p>
+            <h2 className="type-heading text-page">
+              {uploading ? 'Uploading' : 'Reading'} {reading.file}
+            </h2>
+            <p className="mt-2 text-[18px]">{uploading ? `${Math.floor(reading.sent! * 100)}% sent. Keep this page open.` : 'A big songbook can take a minute.'}</p>
           </div>
         ) : (
           <>

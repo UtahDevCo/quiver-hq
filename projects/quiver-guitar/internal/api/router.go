@@ -54,6 +54,8 @@ type Server struct {
 	KeyVault          *saas.FirestoreKeyVault
 	LibraryStore      *saas.FirestoreLibraryStore
 	Shares            *ShareStore
+	// Uploads takes files too big for a request. Nil in local mode, which has no such limit.
+	Uploads *saas.GCSUploads
 	// FilesDir is durable storage for vault snapshots, originals and shares in saas mode.
 	FilesDir string
 
@@ -104,6 +106,9 @@ func NewServer(store *db.Store, dataDir, mode string) (*Server, error) {
 		}
 		srv.KeyVault = saas.NewFirestoreKeyVault(firebaseProjectID, kmsKey)
 		srv.LibraryStore = saas.NewFirestoreLibraryStore(firebaseProjectID)
+		if bucket := strings.TrimSpace(os.Getenv("GCS_MEDIA_BUCKET")); bucket != "" {
+			srv.Uploads = &saas.GCSUploads{Bucket: bucket, AccessToken: srv.LibraryStore.AccessToken}
+		}
 		if err := checkWritable(filesDir); err != nil {
 			return nil, fmt.Errorf("files directory %q is not usable: %w", filesDir, err)
 		}
@@ -237,6 +242,8 @@ func (s *Server) vaultRoutes() http.Handler {
 	// Songbooks & PDF OMR Review Strips
 	mux.HandleFunc("GET /api/songbooks", s.handleListSongbooks)
 	mux.HandleFunc("POST /api/songbooks/upload", s.handleUploadSongbook)
+	mux.HandleFunc("POST /api/songbooks/uploads", s.handleStartSongbookUpload)
+	mux.HandleFunc("POST /api/songbooks/uploads/{id}/finish", s.handleFinishSongbookUpload)
 	mux.HandleFunc("PUT /api/songbooks/{id}/toc", s.handleUpdateSongbookTOC)
 	mux.HandleFunc("POST /api/songbooks/{id}/split", s.handleSplitSongbook)
 	mux.HandleFunc("POST /api/songs/{id}/transcribe", s.handleTranscribeSong)
