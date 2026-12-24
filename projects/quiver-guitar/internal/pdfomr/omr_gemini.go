@@ -120,6 +120,7 @@ type geminiOMRBeat struct {
 	Chord    string          `json:"chord,omitempty"`
 	Lyric    string          `json:"lyric,omitempty"`
 	Strum    string          `json:"strum,omitempty"`
+	Guessed  bool            `json:"guessed,omitempty"`
 	Notes    []geminiOMRNote `json:"notes"`
 }
 
@@ -127,6 +128,7 @@ type geminiOMRMeasure struct {
 	Chord        string          `json:"chord,omitempty"`
 	StrumPattern string          `json:"strumPattern,omitempty"`
 	Beats        []geminiOMRBeat `json:"beats"`
+	Check        string          `json:"-"`
 }
 
 type geminiOMRSection struct {
@@ -144,6 +146,7 @@ type geminiOMRPayload struct {
 	KeySignature  string                  `json:"keySignature,omitempty"`
 	Tempo         float64                 `json:"tempo,omitempty"`
 	Capo          *flexInt                `json:"capo,omitempty"`
+	FirstBar      flexInt                 `json:"firstBar,omitempty"`
 	TuningID      string                  `json:"tuningId,omitempty"`
 	TimeSignature *geminiOMRTimeSignature `json:"timeSignature,omitempty"`
 	Sections      []geminiOMRSection      `json:"sections"`
@@ -195,9 +198,9 @@ func callGeminiVisionStrip(
 	pngPath string,
 	entry model.SongbookTOCEntry,
 	pageNum, totalPages, stripNum, stripCnt int,
-	isStrip bool,
+	isStrip, noTab bool,
 ) (*geminiOMRPayload, geminiBatchUsage, error) {
-	promptText := strings.TrimSuffix(buildOMRStripPrompt(entry, pageNum, totalPages, stripNum, stripCnt, isStrip), omrJSONFormat) + compactFormat
+	promptText := strings.TrimSuffix(buildOMRStripPrompt(entry, pageNum, totalPages, stripNum, stripCnt, isStrip, noTab), omrJSONFormat) + compactFormat
 
 	raw, err := os.ReadFile(pngPath)
 	if err != nil {
@@ -248,11 +251,7 @@ func callGeminiVisionStrip(
 		return nil, geminiBatchUsage{}, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		snippet := strings.TrimSpace(string(rawResp))
-		if len(snippet) > 300 {
-			snippet = snippet[:300] + "..."
-		}
-		return nil, geminiBatchUsage{}, fmt.Errorf("gemini api status %d: %s", resp.StatusCode, snippet)
+		return nil, geminiBatchUsage{}, &apiError{provider: "gemini", status: resp.StatusCode, body: string(rawResp)}
 	}
 
 	var envelope struct {
@@ -380,6 +379,7 @@ func stitchAndNormalizeSections(rawSections []geminiOMRSection, tuningStrings []
 			normalizedMeasures = append(normalizedMeasures, model.Measure{
 				Index:        measureIdx,
 				Chord:        chord,
+				Check:        barCheck(rm),
 				StrumPattern: strings.TrimSpace(rm.StrumPattern),
 				Beats:        beats,
 			})

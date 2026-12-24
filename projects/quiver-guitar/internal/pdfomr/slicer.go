@@ -249,6 +249,25 @@ type yBand struct {
 // outDir as <prefix>_sys_NN.png, with 8px of padding. Pages without TAB split at blank gaps,
 // and a page without any staff gives no strips.
 func SlicePageIntoSystemStrips(pngPath string, outDir string, prefix string) ([]string, error) {
+	strips, err := slicePage(pngPath, outDir, prefix)
+	if err != nil {
+		return nil, err
+	}
+	paths := []string{}
+	for _, s := range strips {
+		if !s.lost {
+			paths = append(paths, s.path)
+		}
+	}
+	return paths, nil
+}
+
+type strip struct {
+	path string // empty when lost
+	system
+}
+
+func slicePage(pngPath, outDir, prefix string) ([]strip, error) {
 	f, err := os.Open(pngPath)
 	if err != nil {
 		return nil, fmt.Errorf("open png: %w", err)
@@ -267,12 +286,16 @@ func SlicePageIntoSystemStrips(pngPath string, outDir string, prefix string) ([]
 		return nil, errors.New("empty image")
 	}
 
-	systems, hasStaff := tabSystems(newInkMap(img))
+	ink := newInkMap(img)
+	systems, hasStaff := tabSystems(ink)
 	if systems == nil && hasStaff {
-		systems = inkBands(img)
+		for _, band := range inkBands(img) {
+			systems = append(systems, system{yBand: band})
+		}
 	}
+	systems = withLostMusic(ink, systems)
 	if len(systems) == 0 {
-		return []string{}, nil
+		return nil, nil
 	}
 
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
@@ -283,8 +306,12 @@ func SlicePageIntoSystemStrips(pngPath string, outDir string, prefix string) ([]
 	}
 
 	const padY = 8
-	var outPaths []string
+	var strips []strip
 	for idx, sys := range systems {
+		if sys.lost {
+			strips = append(strips, strip{system: sys})
+			continue
+		}
 		top := sys.y0 - padY
 		if top < 0 {
 			top = 0
@@ -310,10 +337,10 @@ func SlicePageIntoSystemStrips(pngPath string, outDir string, prefix string) ([]
 		if err := outFile.Close(); err != nil {
 			return nil, err
 		}
-		outPaths = append(outPaths, outPath)
+		strips = append(strips, strip{path: outPath, system: sys})
 	}
 
-	return outPaths, nil
+	return strips, nil
 }
 
 // inkBands splits a page at its wide blank gaps, for music without TAB.

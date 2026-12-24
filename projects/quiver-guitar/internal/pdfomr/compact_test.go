@@ -21,6 +21,7 @@ import (
 func TestParseCompactBeat(t *testing.T) {
 	for text, want := range map[string]geminiOMRBeat{
 		"8. 2/1h 3/0 ^F#m7 ~oh my": {Duration: 8, Dotted: true, Chord: "F#m7", Lyric: "oh my", Notes: []geminiOMRNote{{String: 2, Fret: 1, Technique: "h"}, {String: 3}}},
+		"8? 2/1":                   {Duration: 8, Guessed: true, Notes: []geminiOMRNote{{String: 2, Fret: 1}}},
 		"4":                        {Duration: 4, Notes: []geminiOMRNote{}},
 		"16 5/x 1/12nh":            {Duration: 16, Notes: []geminiOMRNote{{String: 5, Technique: "x"}, {String: 1, Fret: 12, Technique: "nh"}}},
 	} {
@@ -102,11 +103,11 @@ func TestTabSystems(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		tabs  []bool
-		want  []yBand
+		want  []system
 		staff bool
 	}{
-		"each staff keeps its TAB":      {[]bool{true, true}, []yBand{{200, 396}, {600, 796}}, true},
-		"a staff missing its TAB stays": {[]bool{true, false, true}, []yBand{{200, 396}, {600, 641}, {1000, 1196}}, true},
+		"each staff keeps its TAB":      {[]bool{true, true}, []system{{yBand: yBand{200, 396}}, {yBand: yBand{600, 796}}}, true},
+		"a staff missing its TAB stays": {[]bool{true, false, true}, []system{{yBand: yBand{200, 396}}, {yBand: yBand{600, 641}, noTab: true}, {yBand: yBand{1000, 1196}}}, true},
 		"an advert has no music":        {nil, nil, false},
 	} {
 		if got, staff := tabSystems(page(c.tabs...)); !reflect.DeepEqual(got, c.want) || staff != c.staff {

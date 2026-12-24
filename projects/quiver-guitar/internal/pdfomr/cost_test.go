@@ -58,7 +58,8 @@ func TestFailedRunKeepsWhatItCost(t *testing.T) {
 	if !errors.As(err, &failed) {
 		t.Fatalf("expected a failed run, got %v", err)
 	}
-	if failed.Usage.InputTokens != 2000 || failed.Usage.OutputTokens != 1000 || failed.Usage.EstimatedCostUSD != 0.0105 {
+	// Two pages, each asked twice.
+	if failed.Usage.InputTokens != 4000 || failed.Usage.OutputTokens != 2000 || failed.Usage.EstimatedCostUSD != 0.021 {
 		t.Fatalf("usage: %+v", failed.Usage)
 	}
 }

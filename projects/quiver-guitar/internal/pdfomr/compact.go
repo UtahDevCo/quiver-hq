@@ -14,6 +14,7 @@ const compactFormat = `
 Return JSON. Write each beat as one compact string:
   duration ("1","2","4","8","16", with "." after it when dotted), then each note as string/fret with an optional technique code, then ^chord if a chord symbol sits above that beat, then ~lyric last if a syllable sits under it.
 Examples: "8 2/1h 3/0 4/2 ^C ~why" is an eighth note C chord with a hammer-on on string 2; "4. 6/3" is a dotted quarter; "4" alone is a quarter rest.
+Put ? straight after the duration ("8? 2/1") on each beat you worked out instead of reading from the TAB. A bar with nothing left to go on is a single "1?".
 Omit keySignature, tempo, capo, tuningId and timeSignature unless printed in this image.
 `
 
@@ -29,6 +30,7 @@ func compactResponseSchema() map[string]any {
 			"keySignature":  text,
 			"tempo":         map[string]any{"type": "number"},
 			"capo":          integer,
+			"firstBar":      integer,
 			"tuningId":      text,
 			"timeSignature": map[string]any{"type": "object", "properties": map[string]any{"numerator": integer, "denominator": integer}},
 			"sections": list(map[string]any{
@@ -81,12 +83,13 @@ func parseCompactBeat(text string) (geminiOMRBeat, error) {
 	if len(fields) == 0 {
 		return geminiOMRBeat{}, fmt.Errorf("beat %q has no duration", text)
 	}
-	length, dotted := strings.CutSuffix(fields[0], ".")
+	length, guessed := strings.CutSuffix(fields[0], "?")
+	length, dotted := strings.CutSuffix(length, ".")
 	duration, err := strconv.Atoi(length)
 	if err != nil {
 		return geminiOMRBeat{}, fmt.Errorf("beat %q has no duration", text)
 	}
-	beat := geminiOMRBeat{Duration: flexInt(duration), Dotted: dotted, Lyric: strings.TrimSpace(lyric), Notes: []geminiOMRNote{}}
+	beat := geminiOMRBeat{Duration: flexInt(duration), Dotted: dotted, Guessed: guessed, Lyric: strings.TrimSpace(lyric), Notes: []geminiOMRNote{}}
 	for _, field := range fields[1:] {
 		if chord, ok := strings.CutPrefix(field, "^"); ok {
 			beat.Chord = chord

@@ -34,9 +34,15 @@ func (m inkMap) count(y, x0, x1 int) int {
 	return n
 }
 
+type system struct {
+	yBand
+	noTab bool // a staff whose TAB wasn't found, so it may be cut off or smeared
+	lost  bool // a block of solid scan damage big enough to hide music
+}
+
 // tabSystems splits a page into one band per TAB staff, each holding the staff, chords and
 // lyrics above it. Without TAB, hasStaff says whether the page holds any music at all.
-func tabSystems(m inkMap) (bands []yBand, hasStaff bool) {
+func tabSystems(m inkMap) (bands []system, hasStaff bool) {
 	// A beam or bracket can pass for a sixth line, so the reading more windows share wins.
 	tabs, staves := findStaves(m, 6), findStaves(m, 5)
 	tabs = slices.DeleteFunc(tabs, func(t staff) bool {
@@ -61,8 +67,9 @@ func tabSystems(m inkMap) (bands []yBand, hasStaff bool) {
 	}
 
 	minGap := m.h / 40
-	bands = make([]yBand, len(tabs))
+	bands = make([]system, len(tabs))
 	for i := range tabs {
+		bands[i].noTab = tabs[i].noTab
 		if i > 0 {
 			cut := widestBlank(m, tabs[i-1].y1+1, tops[i])
 			bands[i-1].y1, bands[i].y0 = cut, cut
@@ -102,7 +109,7 @@ func withLoneStaves(m inkMap, tabs, staves []staff) []staff {
 		}
 		paired := slices.ContainsFunc(tabs, func(t staff) bool { return t.y1 > s.y0 && t.y0 < next })
 		if !paired && s.votes >= 5 {
-			all = append(all, staff{yBand{y0: s.y0, y1: min(s.y1+m.h/9, next-m.h/40)}, s.votes})
+			all = append(all, staff{yBand{y0: s.y0, y1: min(s.y1+m.h/9, next-m.h/40)}, s.votes, true})
 		}
 	}
 	slices.SortFunc(all, func(a, b staff) int { return a.y0 - b.y0 })
@@ -146,6 +153,7 @@ func widestBlank(m inkMap, y0, y1 int) int {
 type staff struct {
 	yBand
 	votes int
+	noTab bool
 }
 
 // findStaves finds groups of exactly size evenly spaced horizontal lines. It looks through
@@ -168,7 +176,7 @@ func findStaves(m inkMap, size int) []staff {
 			j++
 		}
 		if j-i >= 2 {
-			staves = append(staves, staff{group, j - i})
+			staves = append(staves, staff{yBand: group, votes: j - i})
 		}
 		i = j
 	}
@@ -215,4 +223,34 @@ func evenGroups(rows []int, size, pageHeight int) []yBand {
 		i = max(j, i+1)
 	}
 	return groups
+}
+
+// withLostMusic adds a stand-in for each solid block of scan damage as tall as a system. On a
+// page with no systems left, the damage has to cover half of it.
+func withLostMusic(m inkMap, systems []system) []system {
+	tall := m.h / 2
+	if len(systems) > 0 {
+		heights := make([]int, len(systems))
+		for i, s := range systems {
+			heights[i] = s.y1 - s.y0
+		}
+		slices.Sort(heights)
+		tall = heights[len(heights)/2]
+	}
+	all := slices.Clone(systems)
+	start := -1
+	for y := 0; y <= m.h; y++ {
+		solid := y < m.h && m.count(y, 0, m.w)*100 >= m.w*98
+		if solid && start < 0 {
+			start = y
+		}
+		if !solid && start >= 0 {
+			if y-start >= tall {
+				all = append(all, system{yBand: yBand{y0: start, y1: y}, lost: true})
+			}
+			start = -1
+		}
+	}
+	slices.SortStableFunc(all, func(a, b system) int { return a.y0 - b.y0 })
+	return all
 }

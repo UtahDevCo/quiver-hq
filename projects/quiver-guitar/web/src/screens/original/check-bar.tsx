@@ -42,7 +42,7 @@ export function CheckBar({ songId, checks, job }: CheckBarProps) {
 }
 
 function CurrentCheck({ checks }: { checks: Checks }) {
-  const { note, bar, beat, reason } = checks.current!;
+  const { note, bar, beat, reason, accept } = checks.current!;
   const [fret, setFret] = useState(String(note?.suggested ?? note?.fret ?? ''));
   useEffect(() => setFret(String(note?.fret ?? '')), [note?.fret]);
   const value = Number(fret);
@@ -76,7 +76,7 @@ function CurrentCheck({ checks }: { checks: Checks }) {
         </label>
       )}
       <button type="submit" disabled={note !== undefined && !valid} className="btn-main">
-        {changed ? `Save fret ${value}` : 'It’s right'}
+        {changed ? `Save fret ${value}` : accept}
       </button>
       <button type="button" onClick={checks.skip} className="min-h-[52px] px-3 font-bold">
         Skip

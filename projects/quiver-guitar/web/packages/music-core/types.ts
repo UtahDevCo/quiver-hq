@@ -62,6 +62,8 @@ export interface MeasureLyric {
 
 export interface Measure {
   index: number;
+  /** Why a transcribed bar needs comparing with the printed page. */
+  check?: 'guessed' | 'missing' | 'count';
   chord?: string;
   strumPattern?: string;
   lyrics?: MeasureLyric[];

@@ -760,7 +760,7 @@ func (s *Server) handleTranscribeSong(w http.ResponseWriter, r *http.Request) {
 	if isAsync {
 		// Run with detached background context so page refreshes or navigation never cancel the job.
 		go func() {
-			bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 			defer cancel()
 			_, _, _ = runJob(bgCtx)
 			if s.persist != nil {
@@ -798,6 +798,10 @@ func transcriptionProblem(err error) string {
 		return "The AI took too long to answer. Try again, or choose another model."
 	case strings.Contains(text, "api status 401"), strings.Contains(text, "api status 403"), strings.Contains(text, "API key not valid"):
 		return "Your AI key was refused. Check it in Account."
+	case pdfomr.IsModelNotIncluded(err):
+		return "Your AI key’s plan doesn’t include this model. Choose another model, or use a key with billing."
+	case pdfomr.IsDailyLimit(err):
+		return "Your AI key has used up today’s limit. It resets at midnight Pacific time, so try again after that."
 	case strings.Contains(text, "api status 429"):
 		return "Your AI key has hit its limit. Wait a while, or choose another provider in Account."
 	case strings.Contains(text, "api status 5"):

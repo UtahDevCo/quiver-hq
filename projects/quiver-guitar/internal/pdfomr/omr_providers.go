@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -163,6 +164,8 @@ func TranscribePDFWithProviderWithProgress(
 		stripCnt int
 		pngPath  string
 		isStrip  bool
+		noTab    bool
+		lost     bool
 	}
 	stripsTmp := filepath.Join(tmpDir, "strips")
 	_ = os.MkdirAll(stripsTmp, 0o755)
@@ -172,7 +175,7 @@ func TranscribePDFWithProviderWithProgress(
 	for pIdx, pagePNG := range pngPaths {
 		pageNum := pIdx + 1
 		prefix := fmt.Sprintf("p%03d", pageNum)
-		sliced, sliceErr := SlicePageIntoSystemStrips(pagePNG, stripsTmp, prefix)
+		sliced, sliceErr := slicePage(pagePNG, stripsTmp, prefix)
 		if sliceErr == nil && len(sliced) > 0 {
 			for sIdx, sp := range sliced {
 				jobs = append(jobs, omrJob{
@@ -180,8 +183,10 @@ func TranscribePDFWithProviderWithProgress(
 					pageNum:  pageNum,
 					stripNum: sIdx + 1,
 					stripCnt: len(sliced),
-					pngPath:  sp,
+					pngPath:  sp.path,
 					isStrip:  true,
+					noTab:    sp.noTab,
+					lost:     sp.lost,
 				})
 			}
 		} else {
@@ -230,8 +235,9 @@ func TranscribePDFWithProviderWithProgress(
 	}
 	results := make([]jobResult, len(jobs))
 
-	const maxWorkers = 8
-	sem := make(chan struct{}, maxWorkers)
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	line := newQueue(8)
 	var wg sync.WaitGroup
 	var progressMu sync.Mutex
 	completedStrips := 0
@@ -243,23 +249,16 @@ func TranscribePDFWithProviderWithProgress(
 		wg.Add(1)
 		go func(j omrJob) {
 			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-
-			payload, usage, callErr := callVisionStrip(
-				ctx,
-				client,
-				provider,
-				apiKey,
-				modelName,
-				j.pngPath,
-				entry,
-				j.pageNum,
-				totalPages,
-				j.stripNum,
-				j.stripCnt,
-				j.isStrip,
-			)
+			if j.lost {
+				results[j.index].err = errNothingToRead
+				return
+			}
+			payload, usage, callErr := askUntilRead(ctx, line, func() (*geminiOMRPayload, geminiBatchUsage, error) {
+				return callVisionStripOnce(ctx, client, provider, apiKey, modelName, j.pngPath, entry, j.pageNum, totalPages, j.stripNum, j.stripCnt, j.isStrip, j.noTab)
+			})
+			if refusesEverything(callErr) {
+				stop(callErr)
+			}
 			results[j.index] = jobResult{payload: payload, usage: usage, err: callErr}
 
 			progressMu.Lock()
@@ -320,22 +319,38 @@ func TranscribePDFWithProviderWithProgress(
 		EstimatedCostUSD: EstimateProviderCostUSD(provider, modelName, runningInTok, runningOutTok),
 	}
 
+	reads := make([]stripRead, len(results))
+	unread := 0
+	var firstErr error
 	for i, res := range results {
-		if res.err != nil {
-			return nil, &FailedRunError{
-				Usage: spent,
-				Err:   fmt.Errorf("%s vision p.%d strip %d: %w", provider, jobs[i].pageNum, jobs[i].stripNum, res.err),
-			}
+		reads[i] = stripRead{payload: res.payload, noTab: jobs[i].noTab}
+		if res.err == nil || errors.Is(res.err, errNothingToRead) {
+			continue
 		}
+		unread++
+		if firstErr == nil {
+			firstErr = fmt.Errorf("%s vision p.%d strip %d: %w", provider, jobs[i].pageNum, jobs[i].stripNum, res.err)
+		}
+		log.Printf("transcription: page %d strip %d left empty: %v", jobs[i].pageNum, jobs[i].stripNum, res.err)
+	}
+	if cause := context.Cause(ctx); cause != nil {
+		return nil, &FailedRunError{Usage: spent, Err: fmt.Errorf("%s vision: %w", provider, cause)}
+	}
+	if unread*4 > len(results) {
+		return nil, &FailedRunError{Usage: spent, Err: firstErr}
+	}
+	markDoubts(reads)
+
+	for i, res := range results {
 		totalInTok += res.usage.InputTokens
 		totalOutTok += res.usage.OutputTokens
 		totalTok += res.usage.TotalTokens
-		batchPayload := res.payload
+		batchPayload := reads[i].payload
 		if batchPayload == nil {
 			continue
 		}
 
-		if !metaAdopted {
+		if !metaAdopted && res.payload != nil {
 			if ks := strings.TrimSpace(batchPayload.KeySignature); ks != "" {
 				keySignature = ks
 			}
@@ -385,7 +400,7 @@ func TranscribePDFWithProviderWithProgress(
 	}
 
 	sections, totalMeasures := stitchAndNormalizeSections(rawSections, tuning.Strings)
-	if totalMeasures == 0 {
+	if totalMeasures == 0 || allMissing(sections) {
 		return nil, &FailedRunError{Usage: spent, Err: fmt.Errorf("%s vision returned no transcribed measures", provider)}
 	}
 
@@ -426,36 +441,6 @@ func TranscribePDFWithProviderWithProgress(
 	}, nil
 }
 
-func callVisionStrip(
-	ctx context.Context,
-	client *http.Client,
-	provider, apiKey, modelName string,
-	pngPath string,
-	entry model.SongbookTOCEntry,
-	pageNum, totalPages, stripNum, stripCnt int,
-	isStrip bool,
-) (*geminiOMRPayload, geminiBatchUsage, error) {
-	for wait := retryWait; ; wait *= 3 {
-		payload, usage, err := callVisionStripOnce(ctx, client, provider, apiKey, modelName, pngPath, entry, pageNum, totalPages, stripNum, stripCnt, isStrip)
-		// The strips already read are paid for, so a busy provider shouldn't sink the song.
-		if err == nil || !isBusy(err) || wait > 27*retryWait {
-			return payload, usage, err
-		}
-		select {
-		case <-ctx.Done():
-			return nil, usage, ctx.Err()
-		case <-time.After(wait):
-		}
-	}
-}
-
-var retryWait = 2 * time.Second
-
-func isBusy(err error) bool {
-	text := err.Error()
-	return strings.Contains(text, "api status 429") || strings.Contains(text, "api status 5")
-}
-
 func callVisionStripOnce(
 	ctx context.Context,
 	client *http.Client,
@@ -463,27 +448,30 @@ func callVisionStripOnce(
 	pngPath string,
 	entry model.SongbookTOCEntry,
 	pageNum, totalPages, stripNum, stripCnt int,
-	isStrip bool,
+	isStrip, noTab bool,
 ) (*geminiOMRPayload, geminiBatchUsage, error) {
 	switch provider {
 	case "claude":
-		return callClaudeVisionStrip(ctx, client, apiKey, modelName, pngPath, entry, pageNum, totalPages, stripNum, stripCnt, isStrip)
+		return callClaudeVisionStrip(ctx, client, apiKey, modelName, pngPath, entry, pageNum, totalPages, stripNum, stripCnt, isStrip, noTab)
 	case "openai":
-		return callOpenAIVisionStrip(ctx, client, apiKey, modelName, pngPath, entry, pageNum, totalPages, stripNum, stripCnt, isStrip)
+		return callOpenAIVisionStrip(ctx, client, apiKey, modelName, pngPath, entry, pageNum, totalPages, stripNum, stripCnt, isStrip, noTab)
 	default:
-		return callGeminiVisionStrip(ctx, client, apiKey, modelName, pngPath, entry, pageNum, totalPages, stripNum, stripCnt, isStrip)
+		return callGeminiVisionStrip(ctx, client, apiKey, modelName, pngPath, entry, pageNum, totalPages, stripNum, stripCnt, isStrip, noTab)
 	}
 }
 
 func buildOMRStripPrompt(
 	entry model.SongbookTOCEntry,
 	pageNum, totalPages, stripNum, stripCnt int,
-	isStrip bool,
+	isStrip, noTab bool,
 ) string {
 	var prompt strings.Builder
 	prompt.WriteString("You are an expert guitar Optical Music Recognition (OMR) transcriber. ")
 	if isStrip {
 		prompt.WriteString(fmt.Sprintf("The attached high-resolution image is a SINGLE cropped musical system (system %d of %d on page %d of %d) showing one treble staff paired with one 6-line guitar TAB staff.\n", stripNum, stripCnt, pageNum, totalPages))
+		if noTab {
+			prompt.WriteString("The TAB in this image looks damaged or cut off.\n")
+		}
 	} else {
 		prompt.WriteString(fmt.Sprintf("Carefully read the engraved guitar sheet music and 6-line TAB staves on page %d of %d.\n", pageNum, totalPages))
 	}
@@ -522,6 +510,8 @@ Rules:
 - Beat "duration" MUST be one of: 1 (whole), 2 (half), 4 (quarter), 8 (eighth), 16 (sixteenth). Use "dotted": true for dotted notes.
 - Capture chord symbols above measures ("chord") and lyric syllables under beats ("lyric").
 - Detect section headings (e.g. "Intro", "Verse 1", "Chorus", "Bridge", "Outro") if printed above this system; otherwise use "" for section name so it merges seamlessly with the previous section.
+- Damaged scans: the image may be cut off, smeared or blank in places. Still output every bar, and use everything that is left. Where the TAB can't be read, work the notes out from the treble staff (guitar music sounds an octave lower than it is written, so the E in the staff's top space is the open high E string), checked against the chord symbol, any TAB digits still visible and the neighbouring bars, and put them where a guitarist would play them. Mark those beats as guessed.
+- "firstBar": the bar number printed at the start of the system, if there is one. Never work it out.
 - Read key signature, tempo (BPM), time signature, capo, and tuning ("e-standard", "eb-standard", "drop-d", "drop-db", "dadgad", "open-g", "open-d") if shown.
 `
 
@@ -531,6 +521,7 @@ Return ONLY valid JSON matching this exact schema:
   "keySignature": "G",
   "tempo": 90,
   "capo": 2,
+  "firstBar": 10,
   "tuningId": "e-standard",
   "timeSignature": { "numerator": 4, "denominator": 4 },
   "sections": [
@@ -547,6 +538,7 @@ Return ONLY valid JSON matching this exact schema:
               "dotted": false,
               "chord": "Bm7",
               "lyric": "",
+              "guessed": false,
               "notes": [
                 { "string": 4, "fret": 4, "finger": 3, "technique": "p" }
               ]
@@ -581,9 +573,9 @@ func callClaudeVisionStrip(
 	pngPath string,
 	entry model.SongbookTOCEntry,
 	pageNum, totalPages, stripNum, stripCnt int,
-	isStrip bool,
+	isStrip, noTab bool,
 ) (*geminiOMRPayload, geminiBatchUsage, error) {
-	promptText := buildOMRStripPrompt(entry, pageNum, totalPages, stripNum, stripCnt, isStrip)
+	promptText := buildOMRStripPrompt(entry, pageNum, totalPages, stripNum, stripCnt, isStrip, noTab)
 
 	raw, err := os.ReadFile(pngPath)
 	if err != nil {
@@ -639,11 +631,7 @@ func callClaudeVisionStrip(
 		return nil, geminiBatchUsage{}, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		snippet := strings.TrimSpace(string(rawResp))
-		if len(snippet) > 300 {
-			snippet = snippet[:300] + "..."
-		}
-		return nil, geminiBatchUsage{}, fmt.Errorf("claude api status %d: %s", resp.StatusCode, snippet)
+		return nil, geminiBatchUsage{}, &apiError{provider: "claude", status: resp.StatusCode, body: string(rawResp)}
 	}
 
 	var envelope struct {
@@ -693,9 +681,9 @@ func callOpenAIVisionStrip(
 	pngPath string,
 	entry model.SongbookTOCEntry,
 	pageNum, totalPages, stripNum, stripCnt int,
-	isStrip bool,
+	isStrip, noTab bool,
 ) (*geminiOMRPayload, geminiBatchUsage, error) {
-	promptText := buildOMRStripPrompt(entry, pageNum, totalPages, stripNum, stripCnt, isStrip)
+	promptText := buildOMRStripPrompt(entry, pageNum, totalPages, stripNum, stripCnt, isStrip, noTab)
 
 	raw, err := os.ReadFile(pngPath)
 	if err != nil {
@@ -751,11 +739,7 @@ func callOpenAIVisionStrip(
 		return nil, geminiBatchUsage{}, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		snippet := strings.TrimSpace(string(rawResp))
-		if len(snippet) > 300 {
-			snippet = snippet[:300] + "..."
-		}
-		return nil, geminiBatchUsage{}, fmt.Errorf("openai api status %d: %s", resp.StatusCode, snippet)
+		return nil, geminiBatchUsage{}, &apiError{provider: "openai", status: resp.StatusCode, body: string(rawResp)}
 	}
 
 	var envelope struct {

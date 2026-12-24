@@ -82,8 +82,16 @@ type Beat struct {
 	Notes    []Note `json:"notes"`
 }
 
+// Why a transcribed bar needs comparing with the page.
+const (
+	CheckGuessed = "guessed" // worked out from the notation and chords, because the TAB is damaged
+	CheckMissing = "missing" // nothing could be read, so the bar is empty
+	CheckCount   = "count"   // the printed bar numbers disagree with how many bars were read
+)
+
 type Measure struct {
 	Index        int          `json:"index"`
+	Check        string       `json:"check,omitempty"`
 	Chord        string       `json:"chord,omitempty"`
 	StrumPattern string       `json:"strumPattern,omitempty"`
 	Lyrics       []LyricPoint `json:"lyrics,omitempty"`
