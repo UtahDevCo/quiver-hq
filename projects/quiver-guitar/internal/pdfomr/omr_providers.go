@@ -46,9 +46,9 @@ func EstimateProviderCostUSD(provider, modelName string, inputTokens, outputToke
 	case "claude":
 		switch {
 		case strings.Contains(lower, "opus"):
-			inPerM, outPerM = 15.00, 75.00
+			inPerM, outPerM = 5.00, 25.00
 		case strings.Contains(lower, "haiku"):
-			inPerM, outPerM = 0.80, 4.00
+			inPerM, outPerM = 1.00, 5.00
 		default:
 			// claude-sonnet-4-6 default pricing
 			inPerM, outPerM = 3.00, 15.00
@@ -302,9 +302,21 @@ func TranscribePDFWithProviderWithProgress(
 	totalOutTok := 0
 	totalTok := 0
 
+	spent := &model.TranscriptionUsage{
+		Model:            modelName,
+		PagesProcessed:   len(pngPaths),
+		InputTokens:      runningInTok,
+		OutputTokens:     runningOutTok,
+		TotalTokens:      runningTotTok,
+		EstimatedCostUSD: EstimateProviderCostUSD(provider, modelName, runningInTok, runningOutTok),
+	}
+
 	for i, res := range results {
 		if res.err != nil {
-			return nil, fmt.Errorf("%s vision p.%d strip %d: %w", provider, jobs[i].pageNum, jobs[i].stripNum, res.err)
+			return nil, &FailedRunError{
+				Usage: spent,
+				Err:   fmt.Errorf("%s vision p.%d strip %d: %w", provider, jobs[i].pageNum, jobs[i].stripNum, res.err),
+			}
 		}
 		totalInTok += res.usage.InputTokens
 		totalOutTok += res.usage.OutputTokens
@@ -365,7 +377,7 @@ func TranscribePDFWithProviderWithProgress(
 
 	sections, totalMeasures := stitchAndNormalizeSections(rawSections, tuning.Strings)
 	if totalMeasures == 0 {
-		return nil, fmt.Errorf("%s vision returned no transcribed measures", provider)
+		return nil, &FailedRunError{Usage: spent, Err: fmt.Errorf("%s vision returned no transcribed measures", provider)}
 	}
 
 	title := strings.TrimSpace(entry.Title)
@@ -625,7 +637,7 @@ func callClaudeVisionStrip(
 
 	out, err := parseOMRJSONText(rawText)
 	if err != nil {
-		return nil, geminiBatchUsage{}, fmt.Errorf("decode claude omr json: %w", err)
+		return nil, usage, fmt.Errorf("decode claude omr json: %w", err)
 	}
 	return out, usage, nil
 }
@@ -735,7 +747,7 @@ func callOpenAIVisionStrip(
 
 	out, err := parseOMRJSONText(envelope.Choices[0].Message.Content)
 	if err != nil {
-		return nil, geminiBatchUsage{}, fmt.Errorf("decode openai omr json: %w", err)
+		return nil, usage, fmt.Errorf("decode openai omr json: %w", err)
 	}
 	return out, usage, nil
 }

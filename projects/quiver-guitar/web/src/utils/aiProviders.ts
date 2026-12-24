@@ -14,8 +14,6 @@ export interface AIModelOption {
   provider: AIProvider;
   label: string;
   shortLabel: string;
-  inputPerM: number;
-  outputPerM: number;
 }
 
 export const DEFAULT_AI_PROVIDER: AIProvider = 'gemini';
@@ -57,40 +55,30 @@ export const AI_MODELS: AIModelOption[] = [
     provider: 'gemini',
     label: 'Gemini 4 Hydrogen (Default · Fast & Accurate)',
     shortLabel: 'Gemini 4 Hydrogen',
-    inputPerM: 1.5,
-    outputPerM: 7.5,
   },
   {
     id: 'gemini-4-neon',
     provider: 'gemini',
     label: 'Gemini 4 Neon (Frontier · High Accuracy)',
     shortLabel: 'Gemini 4 Neon',
-    inputPerM: 3.0,
-    outputPerM: 15.0,
   },
   {
     id: 'gemini-4-argon',
     provider: 'gemini',
     label: 'Gemini 4 Argon (Frontier · Efficient)',
     shortLabel: 'Gemini 4 Argon',
-    inputPerM: 4.0,
-    outputPerM: 20.0,
   },
   {
     id: 'gemini-4-carbon',
     provider: 'gemini',
     label: 'Gemini 4 Carbon (Max Reasoning)',
     shortLabel: 'Gemini 4 Carbon',
-    inputPerM: 4.0,
-    outputPerM: 20.0,
   },
   {
     id: 'gemini-3.8-flash',
     provider: 'gemini',
     label: 'Gemini 3.8 Flash (Budget · Fast)',
     shortLabel: 'Gemini 3.8 Flash',
-    inputPerM: 0.75,
-    outputPerM: 3.75,
   },
   // Anthropic Claude
   {
@@ -98,24 +86,18 @@ export const AI_MODELS: AIModelOption[] = [
     provider: 'claude',
     label: 'Claude Sonnet 4.6 (Balanced · High Vision Accuracy)',
     shortLabel: 'Claude Sonnet 4.6',
-    inputPerM: 3.0,
-    outputPerM: 15.0,
   },
   {
     id: 'claude-opus-4-6',
     provider: 'claude',
     label: 'Claude Opus 4.6 (Frontier · Max Reasoning)',
     shortLabel: 'Claude Opus 4.6',
-    inputPerM: 15.0,
-    outputPerM: 75.0,
   },
   {
     id: 'claude-haiku-4-5',
     provider: 'claude',
     label: 'Claude Haiku 4.5 (Budget · Fast)',
     shortLabel: 'Claude Haiku 4.5',
-    inputPerM: 0.8,
-    outputPerM: 4.0,
   },
   // OpenAI
   {
@@ -123,24 +105,18 @@ export const AI_MODELS: AIModelOption[] = [
     provider: 'openai',
     label: 'GPT-4.1 (Default · Accurate Vision)',
     shortLabel: 'GPT-4.1',
-    inputPerM: 2.0,
-    outputPerM: 8.0,
   },
   {
     id: 'gpt-4o',
     provider: 'openai',
     label: 'GPT-4o (Multimodal · Flagship)',
     shortLabel: 'GPT-4o',
-    inputPerM: 2.5,
-    outputPerM: 10.0,
   },
   {
     id: 'gpt-4.1-mini',
     provider: 'openai',
     label: 'GPT-4.1 Mini (Budget · Fast)',
     shortLabel: 'GPT-4.1 Mini',
-    inputPerM: 0.4,
-    outputPerM: 1.6,
   },
 ];
 
@@ -170,18 +146,6 @@ export function getModelMeta(modelId?: string | null): AIModelOption {
   if (normalized.includes('gpt')) return AI_MODELS.find((m) => m.id === 'gpt-4.1')!;
 
   return AI_MODELS[0];
-}
-
-// Empirical averages for 200-DPI per-system strip OMR (~4 strips/page, including thinking tokens)
-const EST_INPUT_TOKENS_PER_PAGE = 6_000;
-const EST_OUTPUT_TOKENS_PER_PAGE = 5_000;
-
-export function estimatePerPageCostUsd(modelId?: string | null): number {
-  const meta = getModelMeta(modelId);
-  return (
-    (EST_INPUT_TOKENS_PER_PAGE / 1_000_000) * meta.inputPerM +
-    (EST_OUTPUT_TOKENS_PER_PAGE / 1_000_000) * meta.outputPerM
-  );
 }
 
 export interface ProviderSettingsLike {

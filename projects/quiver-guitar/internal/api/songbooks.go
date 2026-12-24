@@ -520,6 +520,21 @@ func (s *Server) handleListSongTranscriptions(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, runs)
 }
 
+func (s *Server) handleEstimateTranscription(w http.ResponseWriter, r *http.Request) {
+	modelName := strings.TrimSpace(r.URL.Query().Get("model"))
+	if modelName == "" {
+		writeError(w, http.StatusBadRequest, "model is required")
+		return
+	}
+	pages, inputTokens, outputTokens, err := s.Store.ModelUsage(r.Context(), modelName)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load past usage: "+err.Error())
+		return
+	}
+	cost, measured := pdfomr.EstimatePageCostUSD(modelName, pages, inputTokens, outputTokens)
+	writeJSON(w, http.StatusOK, map[string]any{"costPerPageUsd": cost, "measured": measured})
+}
+
 func (s *Server) handleListActiveTranscriptions(w http.ResponseWriter, r *http.Request) {
 	s.transcribeMu.RLock()
 	out := make([]pdfomr.OMRProgress, 0, len(s.transcribeProgress))
@@ -610,14 +625,22 @@ func (s *Server) handleTranscribeSong(w http.ResponseWriter, r *http.Request) {
 			},
 		)
 		if trErr != nil {
-			_, _ = s.Store.SaveTranscriptionRun(jobCtx, &model.TranscriptionRun{
+			failed := &model.TranscriptionRun{
 				SongID:         songID,
 				Model:          modelName,
 				Status:         "error",
 				PagesProcessed: info.PageCount,
 				DurationMs:     time.Since(startedAt).Milliseconds(),
 				ErrorMessage:   trErr.Error(),
-			})
+			}
+			var charged *pdfomr.FailedRunError
+			if errors.As(trErr, &charged) {
+				failed.InputTokens = charged.Usage.InputTokens
+				failed.OutputTokens = charged.Usage.OutputTokens
+				failed.TotalTokens = charged.Usage.TotalTokens
+				failed.EstimatedCostUSD = charged.Usage.EstimatedCostUSD
+			}
+			_, _ = s.Store.SaveTranscriptionRun(jobCtx, failed)
 			s.setTranscribeProgress(songID, song.Title, pdfomr.OMRProgress{
 				Status:     "error",
 				StageLabel: "Transcription failed",

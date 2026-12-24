@@ -268,3 +268,39 @@ func TestStaleInstanceCannotOverwriteAVault(t *testing.T) {
 		}
 	}
 }
+
+func TestEstimateUsesOnlyTheAccountsOwnRuns(t *testing.T) {
+	files := t.TempDir()
+	dir := filepath.Join(files, "users", "ann")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	store, err := db.OpenShared(filepath.Join(dir, "vault.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, run := range []model.TranscriptionRun{
+		{SongID: "a", Model: "gemini-4-hydrogen", Status: "completed", PagesProcessed: 10, InputTokens: 100_000, OutputTokens: 100_000},
+		{SongID: "b", Model: "gemini-4-hydrogen", Status: "error", PagesProcessed: 10, InputTokens: 900_000, OutputTokens: 900_000},
+	} {
+		if _, err := store.SaveTranscriptionRun(context.Background(), &run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ts := startHosted(t, files)
+	for user, want := range map[string]string{
+		"ann": `{"costPerPageUsd":0.09,"measured":true}`,
+		"bob": `{"costPerPageUsd":0.1794,"measured":false}`,
+	} {
+		status, raw := call(t, ts, user, http.MethodGet, "/api/transcriptions/estimate?model=gemini-4-hydrogen", "", nil)
+		if status != http.StatusOK || strings.TrimSpace(string(raw)) != want {
+			t.Errorf("%s: %d %s, want %s", user, status, raw, want)
+		}
+	}
+	if status, _ := call(t, ts, "", http.MethodGet, "/api/transcriptions/estimate?model=gemini-4-hydrogen", "", nil); status != http.StatusUnauthorized {
+		t.Errorf("signed out: %d", status)
+	}
+}

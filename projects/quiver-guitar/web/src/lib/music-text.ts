@@ -95,6 +95,7 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-export function dollars(amount: number): string {
+export function dollars(amount: number | null): string {
+  if (amount === null) return 'price unknown';
   return amount > 0 && amount < 0.01 ? 'less than $0.01' : `about $${amount.toFixed(2)}`;
 }

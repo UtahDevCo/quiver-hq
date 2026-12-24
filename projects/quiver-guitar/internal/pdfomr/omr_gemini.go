@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/quiver-hq/quiver-guitar/internal/model"
 )
@@ -27,6 +28,13 @@ type geminiBatchUsage struct {
 // EstimateGeminiCostUSD computes the estimated USD cost for a Gemini API call
 // using published per-1M-token rates (output includes thinking tokens).
 func EstimateGeminiCostUSD(modelName string, inputTokens, outputTokens int) float64 {
+	return geminiCostAt(time.Now(), modelName, inputTokens, outputTokens)
+}
+
+// Google has announced that Gemini 3.8 Flash doubles in price on this date.
+var flash38PriceRise = time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+func geminiCostAt(at time.Time, modelName string, inputTokens, outputTokens int) float64 {
 	lower := strings.ToLower(strings.TrimSpace(modelName))
 	var inPerM, outPerM float64
 	switch {
@@ -38,6 +46,9 @@ func EstimateGeminiCostUSD(modelName string, inputTokens, outputTokens int) floa
 		inPerM, outPerM = 1.50, 7.50
 	case strings.Contains(lower, "3.8-flash") || strings.Contains(lower, "3.7-flash") || strings.Contains(lower, "3.6-flash"):
 		inPerM, outPerM = 0.75, 3.75
+		if strings.Contains(lower, "3.8-flash") && !at.Before(flash38PriceRise) {
+			inPerM, outPerM = 1.50, 7.50
+		}
 	case strings.Contains(lower, "flash-lite"):
 		inPerM, outPerM = 0.10, 0.40
 	default:
@@ -289,7 +300,7 @@ func callGeminiVisionStrip(
 
 	out, err := parseOMRJSONText(rawText)
 	if err != nil {
-		return nil, geminiBatchUsage{}, fmt.Errorf("decode gemini omr json: %w", err)
+		return nil, usage, fmt.Errorf("decode gemini omr json: %w", err)
 	}
 	return out, usage, nil
 }

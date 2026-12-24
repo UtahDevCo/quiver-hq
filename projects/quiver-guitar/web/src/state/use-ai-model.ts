@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { getAppSettings, updateAppSettings, type AppSettingsResponse } from '@/api/client.ts';
+import { getAppSettings, getTranscriptionEstimate, updateAppSettings, type AppSettingsResponse } from '@/api/client.ts';
 import {
   AI_MODELS,
   buildModelUpdatePayload,
-  estimatePerPageCostUsd,
   getActiveModelId,
   getModelMeta,
   hasProviderApiKey,
@@ -19,14 +18,28 @@ export function useAiModel() {
       .catch((e: Error) => setError(e.message));
   }, []);
   const modelId = getActiveModelId(settings);
+  const hasKey = hasProviderApiKey(settings, getModelMeta(modelId).provider);
+  const [perPage, setPerPage] = useState<number | null>(null);
+  useEffect(() => {
+    setPerPage(null);
+    if (!hasKey) return;
+    let live = true;
+    getTranscriptionEstimate(modelId)
+      .then((e) => live && setPerPage(e.costPerPageUsd))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [modelId, hasKey]);
   const choices = AI_MODELS.filter((m) => hasProviderApiKey(settings, m.provider));
   return {
     loaded: settings !== null,
     error,
     modelId,
     choices,
-    hasKey: hasProviderApiKey(settings, getModelMeta(modelId).provider),
-    costFor: (pages: number) => pages * estimatePerPageCostUsd(modelId),
+    hasKey,
+    /** Null until the estimate has loaded. */
+    costFor: (pages: number) => (perPage === null ? null : pages * perPage),
     choose: async (id: string) => {
       setError(null);
       try {

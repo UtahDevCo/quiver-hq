@@ -609,11 +609,11 @@ func TestTranscribePDFWithOpenAIMock(t *testing.T) {
 }
 
 func TestEstimateProviderCostUSD(t *testing.T) {
-	if got := EstimateProviderCostUSD("claude", "claude-opus-4-6", 1_000_000, 1_000_000); got != 90.0 {
-		t.Fatalf("claude-opus-4-6 cost=%v, want 90", got)
+	if got := EstimateProviderCostUSD("claude", "claude-opus-4-6", 1_000_000, 1_000_000); got != 30.0 {
+		t.Fatalf("claude-opus-4-6 cost=%v, want 30", got)
 	}
-	if got := EstimateProviderCostUSD("claude", "claude-haiku-4-5", 1_000_000, 1_000_000); got != 4.8 {
-		t.Fatalf("claude-haiku-4-5 cost=%v, want 4.8", got)
+	if got := EstimateProviderCostUSD("claude", "claude-haiku-4-5", 1_000_000, 1_000_000); got != 6.0 {
+		t.Fatalf("claude-haiku-4-5 cost=%v, want 6", got)
 	}
 	if got := EstimateProviderCostUSD("openai", "gpt-4o", 1_000_000, 1_000_000); got != 12.5 {
 		t.Fatalf("gpt-4o cost=%v, want 12.5", got)

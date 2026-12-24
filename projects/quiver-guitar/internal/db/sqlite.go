@@ -1118,6 +1118,16 @@ func (s *Store) SaveTranscriptionRun(ctx context.Context, run *model.Transcripti
 	return run, nil
 }
 
+// ModelUsage adds up every completed run of one model.
+func (s *Store) ModelUsage(ctx context.Context, modelName string) (pages, inputTokens, outputTokens int, err error) {
+	err = s.db.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(pages_processed), 0), COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0)
+		FROM transcription_runs
+		WHERE model = ? AND status = 'completed' AND output_tokens > 0
+	`, modelName).Scan(&pages, &inputTokens, &outputTokens)
+	return pages, inputTokens, outputTokens, err
+}
+
 // ListTranscriptionRuns returns transcription history for a song, newest first.
 func (s *Store) ListTranscriptionRuns(ctx context.Context, songID string) ([]model.TranscriptionRun, error) {
 	rows, err := s.db.QueryContext(ctx, `
