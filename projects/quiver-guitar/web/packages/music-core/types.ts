@@ -51,6 +51,10 @@ export interface Beat {
   /** Written (capo-relative) chord symbol (e.g. 'G', 'F#m', 'Bm7', 'A/E'). */
   chord?: string;
   lyric?: string;
+  /** The words sung here the second time through, the third, and so on. */
+  verses?: string[];
+  /** The times through (0 is `lyric`) in which a line of the words begins here. */
+  lineStarts?: number[];
   strum?: 'D' | 'U' | 'x' | '' | string;
   notes: Note[];
 }

@@ -2,6 +2,7 @@ package pdfomr
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -162,6 +163,9 @@ type OMRProgress struct {
 	TotalStrips     int     `json:"totalStrips"`
 	TotalPages      int     `json:"totalPages"`
 	Percent         int     `json:"percent"`
+	Lines           string  `json:"lines,omitempty"`   // one letter per line of music, see board.go
+	RetryAt         string  `json:"retryAt,omitempty"` // when a paused line is asked for again
+	StartedAt       string  `json:"startedAt,omitempty"`
 	MeasureCount    int     `json:"measureCount,omitempty"`
 	Model           string  `json:"model,omitempty"`
 	TokensSoFar     int     `json:"tokensSoFar,omitempty"`
@@ -231,7 +235,9 @@ func callGeminiVisionStrip(
 		return nil, geminiBatchUsage{}, err
 	}
 
-	endpoint := fmt.Sprintf("%s/interactions", strings.TrimRight(geminiAPIBaseURL, "/"))
+	// Tests and local runs can point this at a stand-in.
+	base := cmp.Or(os.Getenv("GEMINI_API_BASE_URL"), geminiAPIBaseURL)
+	endpoint := fmt.Sprintf("%s/interactions", strings.TrimRight(base, "/"))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payloadBytes))
 	if err != nil {
 		return nil, geminiBatchUsage{}, err

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SongAST } from '@music-core';
-import { attachSongPdf, removeSongPdf } from '@/api/client.ts';
+import { attachSongPdf, removeSongPdf, type TranscribeRequest } from '@/api/client.ts';
 import { dollars, plural } from '@/lib/music-text.ts';
 import { openAccount, songPath } from '@/lib/router.ts';
 import { barCount } from '@/lib/song-shape.ts';
@@ -15,6 +15,7 @@ import { ModelPicker } from '@/ui/model-picker.tsx';
 import { ProgressStrip } from '@/ui/progress-strip.tsx';
 import { CheckBar } from './original/check-bar.tsx';
 import { PastRuns } from './original/past-runs.tsx';
+import { RunAgain } from './original/run-again.tsx';
 import { useChecks, type Check } from './original/use-checks.ts';
 import { useOriginalPdf } from './original/use-original-pdf.ts';
 
@@ -29,6 +30,7 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
   const busy = job?.state === 'running' || job?.state === 'waiting';
   const [pdfOnly, setPdfOnly] = useState(false);
   const [runsOpen, setRunsOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const runsButton = useRef<HTMLButtonElement>(null);
@@ -68,13 +70,15 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
       pdf.reload();
     });
   };
-  const transcribe = () => {
+  const transcribe = (request: TranscribeRequest = {}) => {
     if (!ai.hasKey) return openAccount();
+    setAsking(false);
     void run(async () => {
       await doc.flush();
-      enqueue([{ songId: song.id, title: song.title }]);
+      enqueue([{ songId: song.id, title: song.title, request }]);
     });
   };
+  const unfinished = job?.state === 'failed' || job?.state === 'stopped' ? job : undefined;
   return (
     <div
       className="flex h-dvh flex-col overflow-hidden max-sm:h-auto max-sm:min-h-dvh max-sm:overflow-visible"
@@ -83,7 +87,7 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
       <HeaderBar back={written ? { href: songPath(song.id), label: 'Score' } : { href: '/', label: 'Songs' }} title={song.title}>
         <span className="text-[18px] max-sm:hidden">Original PDF</span>
       </HeaderBar>
-      {!busy && <ProgressStrip />}
+      {!busy && <ProgressStrip except={unfinished && song.id} />}
       {pdf.state === 'ready' && (
         <section aria-label="PDF tools" className="flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-2 bg-blue px-6 max-sm:px-2">
           {written && (
@@ -112,18 +116,15 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
               <span className="px-1.5">
                 {plural(pdf.pages, 'page')}, {dollars(ai.costFor(pdf.pages))}
               </span>
-              <button type="button" disabled={busy || !ai.hasKey} onClick={transcribe} className="btn-second min-h-12">
+              {!unfinished && <button type="button" disabled={busy || !ai.hasKey} aria-expanded={written ? asking : undefined} onClick={() => (written ? setAsking(!asking) : transcribe())} className="btn-second min-h-12">
                 {busy ? 'Transcribing' : written ? 'Transcribe again' : 'Transcribe'}
-              </button>
+              </button>}
             </>
           )}
         </section>
       )}
-      {(problem ?? ai.error ?? doc.saveError ?? (job?.state === 'failed' ? job.error : null)) && (
-        <Message title={job?.state === 'failed' && !problem ? 'Transcribing didn’t finish' : 'That didn’t work'}>
-          {problem ?? ai.error ?? doc.saveError ?? job?.error}
-        </Message>
-      )}
+      {(problem ?? ai.error ?? doc.saveError) && <Message title="That didn’t work">{problem ?? ai.error ?? doc.saveError}</Message>}
+      {pdf.state === 'ready' && !busy && (unfinished || asking) && <RunAgain key={unfinished ? 'unfinished' : 'again'} job={unfinished} onStart={transcribe} />}
       <div className="flex min-h-0 flex-1 max-lg:flex-col">
         {pdf.state === 'loading' && <p role="status" className="p-6">Loading</p>}
         {pdf.state === 'failed' && (

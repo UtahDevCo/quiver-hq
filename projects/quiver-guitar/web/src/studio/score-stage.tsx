@@ -3,6 +3,7 @@ import { Message } from '@/ui/message.tsx';
 import { ChordChart } from './chord-chart.tsx';
 import { LyricView } from './lyric-view.tsx';
 import { ScoreView } from './score-view.tsx';
+import { goTo } from './tools.ts';
 import type { Studio } from './use-studio.ts';
 
 export type StageView = 'score' | 'chart' | 'lyrics';
@@ -26,7 +27,7 @@ export function ScoreStage({ studio, view }: { studio: Studio; view: StageView }
       {view !== 'score' && (
         <div data-print-flow className="absolute inset-0 overflow-y-auto bg-white">
           {view === 'lyrics' ? (
-            <LyricView song={shown} at={player.at} onSeek={player.seek} />
+            <LyricView song={shown} at={player.at} onSeek={player.seek} onAddWords={studio.canSave ? () => goTo(shown.id, undefined, 'words') : undefined} />
           ) : (
             <ChordChart
               song={shown}

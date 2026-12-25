@@ -119,6 +119,7 @@ export function joinWords(tokens: string[]): string {
     .filter(Boolean)
     .join(' ')
     .replace(/- (?=\S)/g, '')
+    .replace(/\u2011 (?=\S)/g, '\u2011')
     .trim();
 }
 
@@ -175,6 +176,10 @@ export function chordRows(song: SongAST): Array<Array<ChordSpan & { width: numbe
 }
 
 export interface LyricLine {
+  /** How many bars into the singing it starts. Each extra verse adds the bars it's sung over. */
+  start: number;
+  /** 0 is the first time through the music. */
+  verse: number;
   from: number;
   to: number;
   bits: Array<{ chord: string; words: string }>;
@@ -184,8 +189,40 @@ const PHRASE_LETTERS = 18;
 const LONG_LINE_LETTERS = 44;
 const LINE_BARS = 4;
 
-/** Breaks the words where a singer would breathe: after punctuation, or before a capital that opens the next line. */
+const wordAt = (beat: Beat, verse: number) => (verse === 0 ? beat.lyric : beat.verses?.[verse - 1])?.trim() ?? '';
+const goesOn = (word: string) => /[-\u2011]$/.test(word);
+
+/** The bars in the order they're sung. Every verse after the first covers only the bars that have its words. */
+function sungBeats(song: SongAST): Array<{ verse: number; beats: FlatBeat[] }> {
+  const beats = flattenBeats(song);
+  const verses = 1 + beats.reduce((n, b) => Math.max(n, b.data.verses?.length ?? 0), 0);
+  return Array.from({ length: verses }, (_, verse) => {
+    if (verse === 0) return { verse, beats };
+    const sung = beats.filter((b) => wordAt(b.data, verse));
+    return { verse, beats: sung.length === 0 ? [] : beats.filter((b) => b.bar >= sung[0].bar && b.bar <= sung.at(-1)!.bar) };
+  });
+}
+
+const barsIn = (beats: FlatBeat[]) => (beats.length === 0 ? 0 : beats.at(-1)!.bar - beats[0].bar + 1);
+
+/** How many bars it takes to sing every verse. */
+export function sungBarCount(song: SongAST): number {
+  return sungBeats(song).reduce((n, v) => n + barsIn(v.beats), 0);
+}
+
 export function lyricLines(song: SongAST): LyricLine[] {
+  let start = 0;
+  return sungBeats(song).flatMap(({ verse, beats }) => {
+    const lines = linesOf(beats, verse, start);
+    start += barsIn(beats);
+    return lines;
+  });
+}
+
+/** Starts a line where the player did. Otherwise it breaks where a singer would breathe: after punctuation, or before a capital that opens the next line. */
+function linesOf(beats: FlatBeat[], verse: number, start0: number): LyricLine[] {
+  const firstBar = beats[0]?.bar ?? 0;
+  const marked = beats.some((b) => b.data.lineStarts?.includes(verse));
   const lines: LyricLine[] = [];
   let tokens: string[][] = [];
   let section: Section | undefined;
@@ -194,7 +231,7 @@ export function lyricLines(song: SongAST): LyricLine[] {
 
   const start = (b: FlatBeat) => {
     finish();
-    lines.push({ from: b.bar, to: b.bar, bits: [] });
+    lines.push({ start: start0 + b.bar - firstBar, verse, from: b.bar, to: b.bar, bits: [] });
     tokens = [];
     letters = 0;
     lastWord = '';
@@ -206,14 +243,15 @@ export function lyricLines(song: SongAST): LyricLine[] {
   };
   const opensPhrase = (word: string) =>
     letters >= PHRASE_LETTERS &&
-    !lastWord.endsWith('-') &&
+    !goesOn(lastWord) &&
     (/[,.;:!?]["'”’)]*$/.test(lastWord) || (/^["'“‘(]*[A-Z]/.test(word) && !/^I\b/.test(word)));
 
-  for (const b of flattenBeats(song)) {
+  for (const b of beats) {
     const line = lines.at(-1);
-    const word = b.data.lyric?.trim() ?? '';
-    const full = line && b.beat === 0 && !lastWord.endsWith('-') && (letters >= LONG_LINE_LETTERS || (letters === 0 && b.bar - line.from >= LINE_BARS));
-    if (!line || b.section !== section || full || (word && opensPhrase(word))) start(b);
+    const word = wordAt(b.data, verse);
+    const opens = marked ? letters > 0 && b.data.lineStarts?.includes(verse) : word && opensPhrase(word);
+    const full = line && b.beat === 0 && !goesOn(lastWord) && ((!marked && letters >= LONG_LINE_LETTERS) || (letters === 0 && b.bar - line.from >= LINE_BARS));
+    if (!line || (b.section !== section && !(marked && letters > 0)) || full || opens) start(b);
     section = b.section;
     const current = lines.at(-1)!;
     const chord = b.chord ?? '';
@@ -232,5 +270,5 @@ export function lyricLines(song: SongAST): LyricLine[] {
 }
 
 export function hasWords(song: SongAST): boolean {
-  return flattenBeats(song).some((b) => Boolean(b.data.lyric?.trim()));
+  return flattenBeats(song).some((b) => Boolean(b.data.lyric?.trim() || b.data.verses?.some((v) => v.trim())));
 }

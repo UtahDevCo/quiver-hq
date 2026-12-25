@@ -1,3 +1,4 @@
+import { plural } from '@/lib/music-text.ts';
 import { songPath } from '@/lib/router.ts';
 import { useTranscriptions, type TranscriptionJob } from '@/state/transcriptions.tsx';
 import { Link } from './link.tsx';
@@ -7,13 +8,14 @@ const LINK = 'flex min-h-12 items-center px-3 font-bold';
 export function progressText(job: TranscriptionJob): string {
   if (job.state === 'waiting') return 'Waiting its turn';
   const p = job.progress;
-  if (p && p.totalStrips > 0) return `Line ${Math.min(p.completedStrips + 1, p.totalStrips)} of ${p.totalStrips}`;
+  if (p && p.totalStrips > 0) return `${p.lines ? p.lines.split('d').length - 1 : p.completedStrips} of ${plural(p.totalStrips, 'line')} read`;
   return 'Getting the pages ready';
 }
 
-/** Sits under the red header on every screen until transcribing is done or dismissed. */
-export function ProgressStrip() {
-  const { jobs, dismiss } = useTranscriptions();
+/** Sits under the red header on every screen until transcribing is done or dismissed. A song's own page shows its run in full. */
+export function ProgressStrip({ except }: { except?: string }) {
+  const { jobs: all, dismiss } = useTranscriptions();
+  const jobs = all.filter((j) => j.songId !== except);
   const active = jobs.find((j) => j.state === 'running') ?? jobs.find((j) => j.state === 'waiting');
   const settled = jobs.filter((j) => j.state === 'done' || j.state === 'failed');
   const waiting = jobs.filter((j) => j.state === 'waiting' && j !== active).length;

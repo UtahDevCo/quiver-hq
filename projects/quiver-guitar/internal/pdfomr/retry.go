@@ -27,9 +27,10 @@ func (e *apiError) Error() string {
 }
 
 var (
-	dailyQuota = regexp.MustCompile(`(?i)per_?day`)
-	noQuota    = regexp.MustCompile(`(?i)\blimit: 0\b`)
-	retryAfter = regexp.MustCompile(`(?i)(?:"retryDelay":\s*"|retry in )(\d+(?:\.\d+)?)s`)
+	dailyQuota    = regexp.MustCompile(`(?i)per[_ ]?day`)
+	noQuota       = regexp.MustCompile(`(?i)\blimit: 0\b`)
+	freeAllowance = regexp.MustCompile(`(?i)limit: (\d+) requests per day on Free Tier`)
+	retryAfter    = regexp.MustCompile(`(?i)(?:"retryDelay":\s*"|retry in )(\d+(?:\.\d+)?)s`)
 )
 
 // IsDailyLimit reports whether a key has used up its requests for the day.
@@ -44,6 +45,20 @@ func IsModelNotIncluded(err error) bool {
 	return errors.As(err, &e) && e.status == http.StatusTooManyRequests && noQuota.MatchString(e.body)
 }
 
+// FreeDailyAllowance is how many requests a day a free key gets, when the refusal says.
+func FreeDailyAllowance(err error) (int, bool) {
+	var e *apiError
+	if !errors.As(err, &e) {
+		return 0, false
+	}
+	m := freeAllowance.FindStringSubmatch(e.body)
+	if m == nil {
+		return 0, false
+	}
+	n, convErr := strconv.Atoi(m[1])
+	return n, convErr == nil && n > 0
+}
+
 // refusesEverything reports whether the next strip would be turned away too.
 func refusesEverything(err error) bool {
 	var e *apiError
@@ -54,7 +69,7 @@ var retryWait = 2 * time.Second
 
 // askUntilRead repeats a request the provider was too busy for. Any other failure gets one more
 // try, because a garbled answer rarely comes twice.
-func askUntilRead(ctx context.Context, line *queue, ask func() (*geminiOMRPayload, geminiBatchUsage, error)) (*geminiOMRPayload, geminiBatchUsage, error) {
+func askUntilRead(ctx context.Context, line *queue, onWait func(until time.Time), ask func() (*geminiOMRPayload, geminiBatchUsage, error)) (*geminiOMRPayload, geminiBatchUsage, error) {
 	var spent geminiBatchUsage
 	wait := retryWait
 	for try := 1; ; try++ {
@@ -91,6 +106,7 @@ func askUntilRead(ctx context.Context, line *queue, ask func() (*geminiOMRPayloa
 		if try >= tries {
 			return nil, spent, err
 		}
+		onWait(time.Now().Add(wait))
 		select {
 		case <-ctx.Done():
 			return nil, spent, ctx.Err()

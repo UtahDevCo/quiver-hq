@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SongAST } from '@music-core';
-import { barCount, flattenBeats, hasWords, lyricLines, shapeFor, songChords } from '@/lib/song-shape.ts';
+import { flattenBeats, hasWords, lyricLines, shapeFor, songChords, sungBarCount } from '@/lib/song-shape.ts';
 import { pretty } from '@/lib/music-text.ts';
-import { navigate } from '@/lib/router.ts';
+import { navigate, songPath } from '@/lib/router.ts';
 import { useStored } from '@/lib/storage.ts';
 import { useSession } from '@/state/session.tsx';
 import { useCapo } from '@/state/use-capo.ts';
@@ -19,7 +19,7 @@ const MAX_CAPO = 11;
 function useBarClock(song: SongAST, speed: number) {
   const [bar, setBar] = useState(0);
   const [running, setRunning] = useState(false);
-  const total = barCount(song);
+  const total = sungBarCount(song);
   const { numerator, denominator } = song.timeSignature;
   const barMs = ((60000 / song.tempo) * numerator * 4) / denominator / speed;
   useEffect(() => {
@@ -54,7 +54,7 @@ interface CampfireScreenProps {
 }
 
 export function CampfireScreen({ song, token, singalong }: CampfireScreenProps) {
-  const { tuning } = useSession();
+  const { tuning, signedIn } = useSession();
   const [capo, setCapo] = useCapo(song);
   const [shapesOn, setShapesOn] = useStored('campfire-shapes', true);
   const [speed, setSpeed] = useStored('campfire-speed', 1);
@@ -64,7 +64,7 @@ export function CampfireScreen({ song, token, singalong }: CampfireScreenProps) 
     const beats = flattenBeats(song);
     return songChords(song).map((chord) => ({ chord, frets: shapeFor(song, beats.find((b) => b.chord === chord)!, tuning)?.frets }));
   }, [song, tuning]);
-  const current = lines.findLastIndex((l) => l.from <= clock.bar);
+  const current = lines.findLastIndex((l) => l.start <= clock.bar);
   const active = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -76,6 +76,7 @@ export function CampfireScreen({ song, token, singalong }: CampfireScreenProps) 
     if (!clock.running && clock.atEnd) clock.setBar(0);
     clock.setRunning(!clock.running);
   };
+  const canAdd = signedIn && !token && !singalong;
   const back = singalong?.home ?? screenPath(song.id, token);
   const backLabel = singalong ? 'All songs' : 'Full score';
   return (
@@ -112,11 +113,11 @@ export function CampfireScreen({ song, token, singalong }: CampfireScreenProps) 
         {hasWords(song) ? (
           lines.map((line, i) => (
             <button
-              key={line.from}
+              key={i}
               ref={i === current ? active : undefined}
               type="button"
               aria-current={i === current || undefined}
-              onClick={() => clock.setBar(line.from)}
+              onClick={() => clock.setBar(line.start)}
               className={`flex w-full flex-wrap px-8 pt-3.5 pb-[18px] break-inside-avoid text-left max-sm:px-[18px] print:px-0 ${i === current ? 'bg-navy text-white print:bg-white print:text-navy' : ''}`}
             >
               <LyricBits
@@ -128,8 +129,17 @@ export function CampfireScreen({ song, token, singalong }: CampfireScreenProps) 
           ))
         ) : (
           <div className="mx-8 max-w-xl max-sm:mx-[18px]">
-            <Message kind="empty" title="No words in this one" action={backLabel} onAction={() => navigate(back)}>
-              {singalong ? 'Whoever shared it hasn’t added them yet.' : 'It’s an instrumental. Play it from the full score.'}
+            <Message
+              kind="empty"
+              title="No words in this one"
+              action={canAdd ? 'Add the words' : backLabel}
+              onAction={() => navigate(canAdd ? songPath(song.id, 'words') : back)}
+            >
+              {singalong
+                ? 'Whoever shared it hasn’t added them yet.'
+                : canAdd
+                  ? 'Paste them in, then tap each syllable as the music plays.'
+                  : 'It’s an instrumental. Play it from the full score.'}
             </Message>
           </div>
         )}

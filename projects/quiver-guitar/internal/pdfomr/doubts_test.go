@@ -90,24 +90,29 @@ func TestAskUntilRead(t *testing.T) {
 	defer func() { retryWait = wait }()
 	perMinute := &apiError{"gemini", 429, `{"quotaId":"GenerateRequestsPerMinutePerProjectPerModel-FreeTier","retryDelay": "0.01s"}`}
 	perDay := &apiError{"gemini", 429, `{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier","retryDelay": "30s"}`}
+	perDayInWords := &apiError{"gemini", 429, `{"error":{"message":"Rate limit exceeded for model gemini-4-hydrogen (limit: 20 requests per day on Free Tier). Please retry in 10h55m50s or upgrade your tier.","code":"too_many_requests"}}`}
 	for name, c := range map[string]struct {
 		err   error
 		calls int
 	}{
 		"a limit per minute is waited out": {perMinute, 6},
 		"a limit per day is final":         {perDay, 1},
+		"a daily limit in words is final":  {perDayInWords, 1},
 		"a refused key is final":           {&apiError{"gemini", http.StatusForbidden, ""}, 1},
 		"a busy service is asked again":    {&apiError{"gemini", 503, ""}, 5},
 		"a garbled answer gets one retry":  {errors.New("decode"), 2},
 	} {
 		calls := 0
-		_, spent, err := askUntilRead(context.Background(), newQueue(8), func() (*geminiOMRPayload, geminiBatchUsage, error) {
+		_, spent, err := askUntilRead(context.Background(), newQueue(8), func(time.Time) {}, func() (*geminiOMRPayload, geminiBatchUsage, error) {
 			calls++
 			return nil, geminiBatchUsage{InputTokens: 10}, c.err
 		})
 		if calls != c.calls || spent.InputTokens != 10*calls || !errors.Is(err, c.err) {
 			t.Errorf("%s: %d calls, %+v, %v", name, calls, spent, err)
 		}
+	}
+	if n, ok := FreeDailyAllowance(perDayInWords); n != 20 || !ok || !IsDailyLimit(perDayInWords) {
+		t.Errorf("free allowance %d %v", n, ok)
 	}
 	if !IsDailyLimit(perDay) || IsDailyLimit(perMinute) {
 		t.Error("only the limit per day should read as one")

@@ -36,6 +36,9 @@ const FONT = 'Archivo Variable';
 const font = (size: number, weight = alphaTab.model.FontWeight.Regular) =>
   new alphaTab.model.Font(FONT, size, alphaTab.model.FontStyle.Plain, weight);
 
+const TICKS_PER_QUARTER = 960;
+const MAX_GUESS_MS = 400;
+
 const HIDDEN_ELEMENTS = [
   alphaTab.NotationElement.ScoreTitle,
   alphaTab.NotationElement.ScoreSubTitle,
@@ -107,6 +110,7 @@ export class ScoreEngine {
   private repeating = false;
   private at: BeatRef = { bar: 0, beat: 0 };
   private lastTick = 0;
+  private heard = { tick: 0, time: 0 };
   private hideNumbers = false;
 
   constructor(host: HTMLElement, private readonly events: EngineEvents) {
@@ -126,6 +130,7 @@ export class ScoreEngine {
     this.api.playerPositionChanged.on((e) => {
       if (!e.isSeek && this.api.isLooping && e.currentTick + 240 < this.lastTick) events.onPass();
       this.lastTick = e.currentTick;
+      this.heard = { tick: e.currentTick, time: performance.now() };
     });
     this.api.scoreLoaded.on((score) => this.colorNumbers(score));
     this.api.postRenderFinished.on(() => events.onLayout());
@@ -160,6 +165,24 @@ export class ScoreEngine {
 
   setMetronome(on: boolean): void {
     this.api.metronomeVolume = on ? 0.8 : 0;
+  }
+
+  setCountIn(on: boolean): void {
+    this.api.countInVolume = on ? 1 : 0;
+  }
+
+  /** Where the music was at a moment on the page's clock, between the position updates that arrive a few times a beat. */
+  tickAt(time: number): number {
+    const perMs = ((this.api.score?.tempo ?? 120) * TICKS_PER_QUARTER * this.api.playbackSpeed) / 60000;
+    const since = Math.max(-MAX_GUESS_MS, Math.min(MAX_GUESS_MS, time - this.heard.time));
+    return this.heard.tick + since * perMs;
+  }
+
+  beatStarts(): Array<BeatRef & { tick: number }> {
+    const bars = this.api.score?.tracks[0]?.staves[0]?.bars ?? [];
+    return bars.flatMap((bar) =>
+      bar.voices[0].beats.map((beat) => ({ bar: bar.index, beat: beat.index, tick: beat.absolutePlaybackStart })),
+    );
   }
 
   setVolume(volume: number): void {
@@ -236,6 +259,7 @@ export class ScoreEngine {
     const beat = this.findBeat(this.at);
     if (!beat) return;
     this.lastTick = beat.absolutePlaybackStart;
+    this.heard = { tick: this.lastTick, time: performance.now() };
     this.api.tickPosition = beat.absolutePlaybackStart;
   }
 

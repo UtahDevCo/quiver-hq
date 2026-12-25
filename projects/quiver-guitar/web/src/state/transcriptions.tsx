@@ -12,8 +12,10 @@ import {
   ApiError,
   listActiveTranscriptions,
   startSongTranscriptionAsync,
+  stopSongTranscription,
   waitForTranscribeProgress,
   type TranscribeProgress,
+  type TranscribeRequest,
 } from '@/api/client.ts';
 import { readStored, writeStored } from '@/lib/storage.ts';
 import { useSession } from './session.tsx';
@@ -21,16 +23,25 @@ import { useSession } from './session.tsx';
 export interface TranscriptionJob {
   songId: string;
   title: string;
-  state: 'waiting' | 'running' | 'done' | 'failed';
+  state: 'waiting' | 'running' | 'done' | 'failed' | 'stopped';
+  request?: TranscribeRequest;
   progress?: TranscribeProgress;
   error?: string;
+}
+
+interface QueuedSong {
+  songId: string;
+  title: string;
+  request?: TranscribeRequest;
 }
 
 interface Transcriptions {
   jobs: TranscriptionJob[];
   jobFor: (songId: string) => TranscriptionJob | undefined;
   /** Adds songs to the line. They run one at a time and carry on while the player does something else. */
-  enqueue: (songs: Array<{ songId: string; title: string }>) => void;
+  enqueue: (songs: QueuedSong[]) => void;
+  /** Ends the run. The lines already read are kept for the next one. */
+  stop: (songId: string) => Promise<void>;
   dismiss: (songId: string) => void;
 }
 
@@ -38,6 +49,7 @@ const TranscriptionContext = createContext<Transcriptions | null>(null);
 const STORE_KEY = 'transcriptions';
 const RETRY_MS = 3000;
 const MAX_FAILED_POLLS = 20;
+const ENDED: ReadonlyArray<TranscribeProgress['status']> = ['done', 'error', 'stopped', 'idle'];
 
 export function useTranscriptions(): Transcriptions {
   const value = useContext(TranscriptionContext);
@@ -58,7 +70,7 @@ async function followJob(
       const progress = await waitForTranscribeProgress(songId, signal);
       failures = 0;
       onProgress(progress);
-      if (progress.status === 'done' || progress.status === 'error' || progress.status === 'idle') return progress;
+      if (ENDED.includes(progress.status)) return progress;
     } catch (err) {
       if (signal.aborted) break;
       const refused = err instanceof ApiError && err.status >= 400 && err.status < 500;
@@ -77,6 +89,7 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const running = useRef<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const stopping = useRef(new Set<string>());
 
   const patchJob = useCallback((songId: string, patch: Partial<TranscriptionJob>) => {
     setJobs((prev) => prev.map((j) => (j.songId === songId ? { ...j, ...patch } : j)));
@@ -133,13 +146,17 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 
     const run = async () => {
       if (job.state === 'waiting') {
-        const { progress } = await startSongTranscriptionAsync(nextId);
+        const { progress } = await startSongTranscriptionAsync(nextId, job.request);
+        // Stop was pressed while the run was still being set up.
+        if (stopping.current.has(nextId)) await stopSongTranscription(nextId);
         patchJob(nextId, { state: 'running', progress });
       }
       const last = await followJob(nextId, controller.signal, (progress) => patchJob(nextId, { progress }));
       if (last.status === 'done') {
         patchJob(nextId, { state: 'done' });
         void reloadSongs();
+      } else if (last.status === 'stopped') {
+        patchJob(nextId, { state: 'stopped' });
       } else {
         patchJob(nextId, {
           state: 'failed',
@@ -153,25 +170,34 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
         patchJob(nextId, { state: 'failed', error: err instanceof Error ? err.message : 'Something went wrong.' });
       })
       .finally(() => {
+        stopping.current.delete(nextId);
         if (running.current === nextId) running.current = null;
       });
     // `jobs` changes on every progress tick; the job's id is what starts a run.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nextId, loadedKey, storeKey]);
 
-  const enqueue = useCallback((songs: Array<{ songId: string; title: string }>) => {
+  const enqueue = useCallback((songs: QueuedSong[]) => {
     setJobs((prev) => [
       ...prev.filter((j) => !songs.some((s) => s.songId === j.songId)),
       ...songs.map<TranscriptionJob>((s) => ({ ...s, state: 'waiting' })),
     ]);
   }, []);
+  const stop = useCallback(
+    async (songId: string) => {
+      if (running.current !== songId) return patchJob(songId, { state: 'stopped' });
+      stopping.current.add(songId);
+      await stopSongTranscription(songId);
+    },
+    [patchJob],
+  );
   const dismiss = useCallback((songId: string) => {
     setJobs((prev) => prev.filter((j) => j.songId !== songId));
   }, []);
 
   const value = useMemo<Transcriptions>(
-    () => ({ jobs, jobFor: (id) => jobs.find((j) => j.songId === id), enqueue, dismiss }),
-    [jobs, enqueue, dismiss],
+    () => ({ jobs, jobFor: (id) => jobs.find((j) => j.songId === id), enqueue, stop, dismiss }),
+    [jobs, enqueue, stop, dismiss],
   );
   return <TranscriptionContext.Provider value={value}>{children}</TranscriptionContext.Provider>;
 }

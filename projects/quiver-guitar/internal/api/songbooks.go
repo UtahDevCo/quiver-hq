@@ -600,6 +600,18 @@ func (s *Server) handleTranscribeSong(w http.ResponseWriter, r *http.Request) {
 	}
 
 	isAsync := r.URL.Query().Get("async") == "1" || r.URL.Query().Get("async") == "true"
+	var ask struct {
+		Note  string `json:"note"`
+		Fresh bool   `json:"fresh"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&ask); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid JSON payload: "+err.Error())
+		return
+	}
+	if note := []rune(strings.TrimSpace(ask.Note)); len(note) > maxTranscriptionNote {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("Keep the note under %d characters.", maxTranscriptionNote))
+		return
+	}
 
 	// Deduplicate if already running for this song.
 	s.transcribeMu.RLock()
@@ -624,8 +636,16 @@ func (s *Server) handleTranscribeSong(w http.ResponseWriter, r *http.Request) {
 		Tempo:        song.Tempo,
 		TuningID:     song.Tuning.ID,
 		Capo:         song.Capo,
+		Note:         ask.Note,
+	}
+	if ask.Fresh {
+		if err := s.Store.ClearTranscribedLines(r.Context(), songID); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to start over: "+err.Error())
+			return
+		}
 	}
 
+	startedAt := time.Now()
 	initialProgress := pdfomr.OMRProgress{
 		SongID:     songID,
 		SongTitle:  song.Title,
@@ -633,30 +653,44 @@ func (s *Server) handleTranscribeSong(w http.ResponseWriter, r *http.Request) {
 		StageLabel: "Preparing PDF...",
 		Percent:    2,
 		Model:      modelName,
+		StartedAt:  startedAt.UTC().Format(time.RFC3339),
 	}
 	s.setTranscribeProgress(songID, song.Title, initialProgress)
 
-	runJob := func(jobCtx context.Context) (*model.SongAST, int, error) {
-		startedAt := time.Now()
-		transcribed, trErr := pdfomr.TranscribePDFWithProviderWithProgress(
-			jobCtx,
+	runJob := func(readCtx context.Context) (*model.SongAST, int, error) {
+		// Stopping a run stops the reading. What it leaves behind still has to be saved.
+		jobCtx := context.WithoutCancel(readCtx)
+		var last pdfomr.OMRProgress
+		transcribed, trErr := pdfomr.ResumeTranscription(
+			readCtx,
 			provider,
 			apiKey,
 			modelName,
 			filePath,
 			entry,
+			songLines{store: s.Store, songID: songID},
 			func(p pdfomr.OMRProgress) {
+				p.StartedAt = initialProgress.StartedAt
+				if p.Lines != "" {
+					last = p
+				}
 				s.setTranscribeProgress(songID, song.Title, p)
 			},
 		)
 		if trErr != nil {
+			log.Printf("transcription: %s: %v", modelName, trErr)
+			last.Status, last.StageLabel, last.Error = "error", "Transcription failed", transcriptionProblem(trErr)
+			problem := last.Error
+			if errors.Is(context.Cause(readCtx), errStoppedByPlayer) {
+				last.Status, last.StageLabel, last.Error, problem = "stopped", "Stopped", "", "You stopped it."
+			}
 			failed := &model.TranscriptionRun{
 				SongID:         songID,
 				Model:          modelName,
 				Status:         "error",
 				PagesProcessed: info.PageCount,
 				DurationMs:     time.Since(startedAt).Milliseconds(),
-				ErrorMessage:   trErr.Error(),
+				ErrorMessage:   problem,
 			}
 			var charged *pdfomr.FailedRunError
 			if errors.As(trErr, &charged) {
@@ -666,12 +700,9 @@ func (s *Server) handleTranscribeSong(w http.ResponseWriter, r *http.Request) {
 				failed.EstimatedCostUSD = charged.Usage.EstimatedCostUSD
 			}
 			_, _ = s.Store.SaveTranscriptionRun(jobCtx, failed)
-			s.setTranscribeProgress(songID, song.Title, pdfomr.OMRProgress{
-				Status:     "error",
-				StageLabel: "Transcription failed",
-				Model:      modelName,
-				Error:      transcriptionProblem(trErr),
-			})
+			last.Model = modelName
+			last.RetryAt = ""
+			s.setTranscribeProgress(songID, song.Title, last)
 			return nil, 0, trErr
 		}
 
@@ -745,7 +776,12 @@ func (s *Server) handleTranscribeSong(w http.ResponseWriter, r *http.Request) {
 			EstimatedCostUSD: costDone,
 			DurationMs:       time.Since(startedAt).Milliseconds(),
 		})
+		if err := s.Store.ClearTranscribedLines(jobCtx, songID); err != nil {
+			log.Printf("transcription: clear kept lines: %v", err)
+		}
 		s.setTranscribeProgress(songID, saved.Title, pdfomr.OMRProgress{
+			Lines:        last.Lines,
+			TotalStrips:  last.TotalStrips,
 			Status:       "done",
 			StageLabel:   "Transcription complete",
 			Percent:      100,
@@ -757,12 +793,12 @@ func (s *Server) handleTranscribeSong(w http.ResponseWriter, r *http.Request) {
 		return saved, measureCount, nil
 	}
 
+	jobCtx, finish := s.beginTranscription(songID)
 	if isAsync {
 		// Run with detached background context so page refreshes or navigation never cancel the job.
 		go func() {
-			bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-			defer cancel()
-			_, _, _ = runJob(bgCtx)
+			defer finish()
+			_, _, _ = runJob(jobCtx)
 			if s.persist != nil {
 				if err := s.persist(); err != nil {
 					log.Printf("saas: vault snapshot after transcription failed: %v", err)
@@ -776,7 +812,8 @@ func (s *Server) handleTranscribeSong(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	saved, measureCount, runErr := runJob(context.WithoutCancel(r.Context()))
+	defer finish()
+	saved, measureCount, runErr := runJob(jobCtx)
 	if runErr != nil {
 		writeError(w, http.StatusBadGateway, fmt.Sprintf("%s transcription failed: %s", provider, runErr.Error()))
 		return
@@ -801,6 +838,9 @@ func transcriptionProblem(err error) string {
 	case pdfomr.IsModelNotIncluded(err):
 		return "Your AI key’s plan doesn’t include this model. Choose another model, or use a key with billing."
 	case pdfomr.IsDailyLimit(err):
+		if n, ok := pdfomr.FreeDailyAllowance(err); ok {
+			return fmt.Sprintf("Your key is on Google’s free plan, which allows %d requests a day for this model. Each line of music takes one. Carry on after midnight Pacific time, choose another model, or use a key with billing.", n)
+		}
 		return "Your AI key has used up today’s limit. It resets at midnight Pacific time, so try again after that."
 	case strings.Contains(text, "api status 429"):
 		return "Your AI key has hit its limit. Wait a while, or choose another provider in Account."

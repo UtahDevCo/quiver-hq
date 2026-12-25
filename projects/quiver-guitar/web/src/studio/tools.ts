@@ -1,5 +1,5 @@
 import { navigate, sharedPath, songPath, type SongScreen } from '@/lib/router.ts';
-import { hasOriginalPdf } from '@/lib/song-shape.ts';
+import { hasOriginalPdf, hasWords } from '@/lib/song-shape.ts';
 import type { Task } from './dock.tsx';
 import type { Tool } from './tool-row.tsx';
 import type { Studio } from './use-studio.ts';
@@ -39,6 +39,7 @@ export function toolsFor(task: Task, s: Studio, go: (screen: SongScreen) => void
   if (task === 'write') {
     return [
       { kind: 'panel', label: 'Notes', panel: 'notes' },
+      { kind: 'action', label: hasWords(s.song) ? 'Change the words' : 'Add the words', onClick: () => go('words') },
       { kind: 'action', label: hasOriginalPdf(s.song) ? 'Check against PDF' : 'Add the original PDF', onClick: () => go('original') },
     ];
   }

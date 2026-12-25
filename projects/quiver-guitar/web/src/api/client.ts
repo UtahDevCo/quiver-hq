@@ -449,12 +449,16 @@ export function updateAppSettings(
 export interface TranscribeProgress {
   songId?: string;
   songTitle?: string;
-  status: 'idle' | 'rendering' | 'slicing' | 'transcribing' | 'saving' | 'done' | 'error';
+  status: 'idle' | 'rendering' | 'slicing' | 'transcribing' | 'saving' | 'done' | 'error' | 'stopped';
   stageLabel: string;
   completedStrips: number;
   totalStrips: number;
   totalPages: number;
   percent: number;
+  /** One letter per line of music: `.` queued, `r` being read, `w` waiting to ask again, `d` read, `x` unread. */
+  lines?: string;
+  retryAt?: string;
+  startedAt?: string;
   measureCount?: number;
   model?: string;
   tokensSoFar?: number;
@@ -462,13 +466,26 @@ export interface TranscribeProgress {
   error?: string;
 }
 
+export interface TranscribeRequest {
+  /** Something the player wants the AI to know about this PDF. */
+  note?: string;
+  /** Reads every line again instead of keeping the ones already read. */
+  fresh?: boolean;
+}
+
+export function stopSongTranscription(songId: string): Promise<void> {
+  return requestJson<void>(`/api/songs/${encodeURIComponent(songId)}/transcribe`, { method: 'DELETE' });
+}
+
 export function startSongTranscriptionAsync(
   songId: string,
+  request: TranscribeRequest = {},
 ): Promise<{ status: string; progress: TranscribeProgress }> {
   return requestJson<{ status: string; progress: TranscribeProgress }>(
     `/api/songs/${encodeURIComponent(songId)}/transcribe?async=1`,
     {
       method: 'POST',
+      body: JSON.stringify(request),
     },
   );
 }

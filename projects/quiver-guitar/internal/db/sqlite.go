@@ -155,6 +155,12 @@ func (s *Store) initSchema(ctx context.Context) error {
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS transcribed_lines (
+			song_id TEXT NOT NULL,
+			key TEXT NOT NULL,
+			payload_json TEXT NOT NULL,
+			PRIMARY KEY (song_id, key)
+		);`,
 		`CREATE TABLE IF NOT EXISTS songbooks (
 			id TEXT PRIMARY KEY,
 			filename TEXT NOT NULL,
@@ -469,6 +475,9 @@ func (s *Store) DeleteSong(ctx context.Context, id string) error {
 	}
 
 	if _, err := tx.ExecContext(ctx, `DELETE FROM songs_fts WHERE song_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM transcribed_lines WHERE song_id = ?`, id); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM annotations WHERE song_id = ?`, id); err != nil {
@@ -1154,6 +1163,29 @@ func (s *Store) SetSetting(ctx context.Context, key, value string) error {
 		return fmt.Errorf("upsert app_setting %q: %w", key, err)
 	}
 	return nil
+}
+
+// TranscribedLine returns a line of music that an unfinished transcription already read.
+func (s *Store) TranscribedLine(ctx context.Context, songID, key string) (string, error) {
+	var payload string
+	err := s.db.QueryRowContext(ctx, `SELECT payload_json FROM transcribed_lines WHERE song_id = ? AND key = ?`, songID, key).Scan(&payload)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return payload, err
+}
+
+func (s *Store) SaveTranscribedLine(ctx context.Context, songID, key, payload string) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO transcribed_lines (song_id, key, payload_json) VALUES (?, ?, ?)
+		ON CONFLICT(song_id, key) DO UPDATE SET payload_json = excluded.payload_json
+	`, songID, key, payload)
+	return err
+}
+
+func (s *Store) ClearTranscribedLines(ctx context.Context, songID string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM transcribed_lines WHERE song_id = ?`, songID)
+	return err
 }
 
 // SaveTranscriptionRun records a completed or failed transcription run for debugging & cost tracking.

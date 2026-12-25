@@ -78,8 +78,12 @@ type Beat struct {
 	Dotted   bool   `json:"dotted,omitempty"`
 	Chord    string `json:"chord,omitempty"`
 	Lyric    string `json:"lyric,omitempty"`
-	Strum    string `json:"strum,omitempty"`
-	Notes    []Note `json:"notes"`
+	// Verses holds the words sung here the second time through, the third, and so on.
+	Verses []string `json:"verses,omitempty"`
+	// LineStarts lists the times through (0 is Lyric) in which a line of the words begins here.
+	LineStarts []int  `json:"lineStarts,omitempty"`
+	Strum      string `json:"strum,omitempty"`
+	Notes      []Note `json:"notes"`
 }
 
 // Why a transcribed bar needs comparing with the page.
@@ -323,6 +327,7 @@ type SongbookTOCEntry struct {
 	Tempo        float64 `json:"tempo,omitempty"`
 	TuningID     string  `json:"tuningId,omitempty"`
 	Capo         int     `json:"capo,omitempty"`
+	Note         string  `json:"-"` // what the player told the AI about this PDF
 }
 
 type Songbook struct {

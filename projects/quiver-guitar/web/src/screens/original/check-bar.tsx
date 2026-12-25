@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { plural } from '@/lib/music-text.ts';
 import { navigate, songPath } from '@/lib/router.ts';
-import { progressText } from '@/ui/progress-strip.tsx';
 import type { TranscriptionJob } from '@/state/transcriptions.tsx';
+import { RunBar } from './run-bar.tsx';
 import type { Checks } from './use-checks.ts';
 
 const BAR = 'flex min-h-[84px] shrink-0 flex-wrap items-center gap-x-6 gap-y-2 bg-navy px-6 py-2 text-white max-sm:px-[18px]';
@@ -15,17 +15,7 @@ interface CheckBarProps {
 }
 
 export function CheckBar({ songId, checks, job }: CheckBarProps) {
-  if (job?.state === 'running' || job?.state === 'waiting') {
-    return (
-      <section aria-label="Transcribing" role="status" className={BAR}>
-        <b className={HEADING}>Transcribing</b>
-        <span>{progressText(job)}. You can keep playing while this runs.</span>
-        <span aria-hidden className="h-3 min-w-40 flex-1 bg-navy-track">
-          <span className="block h-3 bg-blue" style={{ width: `${job.progress?.percent ?? 0}%` }} />
-        </span>
-      </section>
-    );
-  }
+  if (job?.state === 'running' || job?.state === 'waiting') return <RunBar job={job} />;
   if (!checks.current) {
     if (!checks.transcribed) return null;
     return (

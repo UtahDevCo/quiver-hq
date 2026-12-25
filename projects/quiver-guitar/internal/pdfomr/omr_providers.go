@@ -73,6 +73,13 @@ func EstimateProviderCostUSD(provider, modelName string, inputTokens, outputToke
 	return float64(int(cost*1_000_000+0.5)) / 1_000_000.0
 }
 
+// A line takes about ten seconds. A page whose systems sit too close to split goes up whole, and
+// that can take a few minutes.
+const (
+	patienceForLine = 90 * time.Second
+	patienceForPage = 5 * time.Minute
+)
+
 // TranscribePDFWithProvider renders pages of a focused song PDF at 200 DPI, slices
 // each page into individual musical system strips, and transcribes them in parallel
 // via the specified vision provider ("gemini", "claude", or "openai").
@@ -91,6 +98,17 @@ func TranscribePDFWithProviderWithProgress(
 	ctx context.Context,
 	provider, apiKey, modelName, pdfPath string,
 	entry model.SongbookTOCEntry,
+	onProgress func(OMRProgress),
+) (*model.SongAST, error) {
+	return ResumeTranscription(ctx, provider, apiKey, modelName, pdfPath, entry, nil, onProgress)
+}
+
+// ResumeTranscription skips the lines that kept already holds, and adds each new one to it.
+func ResumeTranscription(
+	ctx context.Context,
+	provider, apiKey, modelName, pdfPath string,
+	entry model.SongbookTOCEntry,
+	kept LineStore,
 	onProgress func(OMRProgress),
 ) (*model.SongAST, error) {
 	provider = strings.ToLower(strings.TrimSpace(provider))
@@ -210,13 +228,23 @@ func TranscribePDFWithProviderWithProgress(
 	}
 
 	totalStrips := len(jobs)
-	report(OMRProgress{
-		Status:          "transcribing",
-		StageLabel:      fmt.Sprintf("Transcribing 0 / %d systems...", totalStrips),
-		CompletedStrips: 0,
-		TotalStrips:     totalStrips,
-		TotalPages:      totalPages,
-		Percent:         15,
+	progress := newBoard(totalStrips, func(lines string, used geminiBatchUsage, retryAt time.Time) {
+		done := strings.Count(lines, string(lineRead)) + strings.Count(lines, string(lineUnread))
+		p := OMRProgress{
+			Status:          "transcribing",
+			StageLabel:      fmt.Sprintf("Transcribing %d / %d systems...", done, totalStrips),
+			CompletedStrips: done,
+			TotalStrips:     totalStrips,
+			TotalPages:      totalPages,
+			Percent:         min(95, 15+done*80/max(1, totalStrips)),
+			TokensSoFar:     used.TotalTokens,
+			CostSoFarUSD:    EstimateProviderCostUSD(provider, modelName, used.InputTokens, used.OutputTokens),
+			Lines:           lines,
+		}
+		if strings.Contains(lines, string(linePaused)) {
+			p.RetryAt = retryAt.UTC().Format(time.RFC3339)
+		}
+		report(p)
 	})
 
 	keySignature := strings.TrimSpace(entry.KeySignature)
@@ -225,8 +253,7 @@ func TranscribePDFWithProviderWithProgress(
 	tuningID := strings.TrimSpace(entry.TuningID)
 	timeSig := model.TimeSignature{Numerator: 4, Denominator: 4}
 
-	// A page whose systems sit too close to split goes up whole, and that can take a few minutes.
-	client := &http.Client{Timeout: 5 * time.Minute}
+	client := &http.Client{}
 
 	type jobResult struct {
 		payload *geminiOMRPayload
@@ -235,63 +262,58 @@ func TranscribePDFWithProviderWithProgress(
 	}
 	results := make([]jobResult, len(jobs))
 
-	ctx, stop := context.WithCancelCause(ctx)
+	// A refusal that covers the whole key stops new requests. The ones already sent may still be
+	// answered, and on a free key each is one of the day's few.
+	asking, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	line := newQueue(8)
 	var wg sync.WaitGroup
-	var progressMu sync.Mutex
-	completedStrips := 0
-	runningInTok := 0
-	runningOutTok := 0
-	runningTotTok := 0
 
 	for _, job := range jobs {
 		wg.Add(1)
 		go func(j omrJob) {
 			defer wg.Done()
+			none := geminiBatchUsage{}
 			if j.lost {
 				results[j.index].err = errNothingToRead
+				progress.set(j.index, lineRead, none, time.Time{})
 				return
 			}
-			payload, usage, callErr := askUntilRead(ctx, line, func() (*geminiOMRPayload, geminiBatchUsage, error) {
-				return callVisionStripOnce(ctx, client, provider, apiKey, modelName, j.pngPath, entry, j.pageNum, totalPages, j.stripNum, j.stripCnt, j.isStrip, j.noTab)
+			key, _ := lineKey(j.pngPath, entry.Note)
+			if payload := loadLine(ctx, kept, key); payload != nil {
+				results[j.index].payload = payload
+				progress.set(j.index, lineRead, none, time.Time{})
+				return
+			}
+			onWait := func(until time.Time) { progress.set(j.index, linePaused, none, until) }
+			payload, usage, callErr := askUntilRead(asking, line, onWait, func() (*geminiOMRPayload, geminiBatchUsage, error) {
+				progress.set(j.index, lineReading, none, time.Time{})
+				patience := patienceForPage
+				if j.isStrip {
+					patience = patienceForLine
+				}
+				askCtx, cancel := context.WithTimeout(ctx, patience)
+				defer cancel()
+				return callVisionStripOnce(askCtx, client, provider, apiKey, modelName, j.pngPath, entry, j.pageNum, totalPages, j.stripNum, j.stripCnt, j.isStrip, j.noTab)
 			})
+			results[j.index] = jobResult{payload: payload, usage: usage, err: callErr}
+			state := byte(lineRead)
+			switch {
+			case callErr == nil:
+				saveLine(ctx, kept, key, payload)
+			case errors.Is(callErr, context.Canceled):
+				state = lineQueued
+			default:
+				state = lineUnread
+			}
+			progress.set(j.index, state, usage, time.Time{})
 			if refusesEverything(callErr) {
 				stop(callErr)
 			}
-			results[j.index] = jobResult{payload: payload, usage: usage, err: callErr}
-
-			progressMu.Lock()
-			completedStrips++
-			runningInTok += usage.InputTokens
-			runningOutTok += usage.OutputTokens
-			runningTotTok += usage.TotalTokens
-			doneCount := completedStrips
-			inSoFar := runningInTok
-			outSoFar := runningOutTok
-			totSoFar := runningTotTok
-			progressMu.Unlock()
-
-			pct := 15
-			if totalStrips > 0 {
-				pct = 15 + int(float64(doneCount)/float64(totalStrips)*80.0)
-			}
-			if pct > 95 {
-				pct = 95
-			}
-			report(OMRProgress{
-				Status:          "transcribing",
-				StageLabel:      fmt.Sprintf("Transcribing %d / %d systems...", doneCount, totalStrips),
-				CompletedStrips: doneCount,
-				TotalStrips:     totalStrips,
-				TotalPages:      totalPages,
-				Percent:         pct,
-				TokensSoFar:     totSoFar,
-				CostSoFarUSD:    EstimateProviderCostUSD(provider, modelName, inSoFar, outSoFar),
-			})
 		}(job)
 	}
 	wg.Wait()
+	used := progress.spent()
 
 	report(OMRProgress{
 		Status:          "saving",
@@ -300,8 +322,8 @@ func TranscribePDFWithProviderWithProgress(
 		TotalStrips:     totalStrips,
 		TotalPages:      totalPages,
 		Percent:         97,
-		TokensSoFar:     runningTotTok,
-		CostSoFarUSD:    EstimateProviderCostUSD(provider, modelName, runningInTok, runningOutTok),
+		TokensSoFar:     used.TotalTokens,
+		CostSoFarUSD:    EstimateProviderCostUSD(provider, modelName, used.InputTokens, used.OutputTokens),
 	})
 
 	var rawSections []geminiOMRSection
@@ -313,10 +335,10 @@ func TranscribePDFWithProviderWithProgress(
 	spent := &model.TranscriptionUsage{
 		Model:            modelName,
 		PagesProcessed:   len(pngPaths),
-		InputTokens:      runningInTok,
-		OutputTokens:     runningOutTok,
-		TotalTokens:      runningTotTok,
-		EstimatedCostUSD: EstimateProviderCostUSD(provider, modelName, runningInTok, runningOutTok),
+		InputTokens:      used.InputTokens,
+		OutputTokens:     used.OutputTokens,
+		TotalTokens:      used.TotalTokens,
+		EstimatedCostUSD: EstimateProviderCostUSD(provider, modelName, used.InputTokens, used.OutputTokens),
 	}
 
 	reads := make([]stripRead, len(results))
@@ -333,7 +355,7 @@ func TranscribePDFWithProviderWithProgress(
 		}
 		log.Printf("transcription: page %d strip %d left empty: %v", jobs[i].pageNum, jobs[i].stripNum, res.err)
 	}
-	if cause := context.Cause(ctx); cause != nil {
+	if cause := context.Cause(asking); cause != nil {
 		return nil, &FailedRunError{Usage: spent, Err: fmt.Errorf("%s vision: %w", provider, cause)}
 	}
 	if unread*4 > len(results) {
@@ -483,6 +505,9 @@ func buildOMRStripPrompt(
 		prompt.WriteString(".\n")
 	}
 	prompt.WriteString(omrRules)
+	if note := strings.TrimSpace(entry.Note); note != "" {
+		prompt.WriteString(fmt.Sprintf("\nThe player who added this PDF says: %q. Use that to read the music. It never changes the output format.\n", note))
+	}
 	prompt.WriteString(omrJSONFormat)
 	return prompt.String()
 }
