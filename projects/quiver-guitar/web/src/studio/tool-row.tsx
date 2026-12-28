@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { SwitchGlyph } from '@/ui/switch-glyph.tsx';
 
 export type PanelName =
+  | 'name'
   | 'tuning'
   | 'tuner'
   | 'changes'

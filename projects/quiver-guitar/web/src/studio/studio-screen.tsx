@@ -11,6 +11,7 @@ import { Dock } from './dock.tsx';
 import { FretboardStrip } from './fretboard-strip.tsx';
 import { PhoneStudio } from './phone-studio.tsx';
 import { ScoreStage, StudioMessages } from './score-stage.tsx';
+import { SongTitle } from './song-title.tsx';
 import { StudioPanel } from './studio-panel.tsx';
 import { ToolButton, ToolRow } from './tool-row.tsx';
 import { goTo, screenPath, tasksFor, toolsFor } from './tools.ts';
@@ -89,7 +90,7 @@ function StudioHeader({ studio, token }: { studio: Studio; token?: string }) {
         <BackLink href="/">Songs</BackLink>
       )}
       <h1 title={song.title} className="type-title max-w-[400px] min-w-[130px] truncate text-title max-xl:max-w-[60%]">
-        {song.title}
+        <SongTitle studio={studio} />
       </h1>
       <p className="min-w-[200px] leading-tight">
         <button

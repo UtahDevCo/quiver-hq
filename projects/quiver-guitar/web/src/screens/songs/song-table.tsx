@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Star } from 'lucide-react';
+import { Pencil, Star } from 'lucide-react';
 import type { SongSummary } from '@music-core';
 import { deleteSong } from '@/api/client.ts';
 import { pretty } from '@/lib/music-text.ts';
 import { navigate, songPath } from '@/lib/router.ts';
 import { useSession } from '@/state/session.tsx';
+import { useRename } from '@/state/use-rename.ts';
 import { Link } from '@/ui/link.tsx';
+import { NameForm } from '@/ui/name-form.tsx';
 import { useLibrary } from './use-library.ts';
 
 type SortKey = 'title' | 'artist' | 'keySignature' | 'tempo' | 'capo';
@@ -40,6 +42,8 @@ export function SongTable({ songs }: { songs: SongSummary[] }) {
   const [sort, setSort] = useState<SortKey | null>(null);
   const [all, setAll] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [naming, setNaming] = useState<string | null>(null);
+  const rename = useRename();
   const sorted = useMemo(() => {
     if (!sort) return songs;
     return [...songs].sort((a, b) => {
@@ -69,10 +73,21 @@ export function SongTable({ songs }: { songs: SongSummary[] }) {
               </th>
             ))}
             {signedIn && <th className="w-[13%] font-extrabold">Folder</th>}
+            {signedIn && (
+              <th className="w-12">
+                <span className="sr-only">Edit name</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
-          {visible.map((s) => (
+          {visible.map((s) => naming === s.id ? (
+            <tr key={s.id} className="border-b border-line bg-blue-hover">
+              <td colSpan={COLUMNS.length + 3} className="px-4 py-3">
+                <NameForm wide song={s} onSave={async (names) => void (await rename(s.id, names))} onClose={() => setNaming(null)} />
+              </td>
+            </tr>
+          ) : (
             <tr
               key={s.id}
               onClick={(e) => {
@@ -93,6 +108,13 @@ export function SongTable({ songs }: { songs: SongSummary[] }) {
               {signedIn && (
                 <td>
                   <FolderCell song={s} open={editing === s.id} onOpen={() => setEditing(s.id)} onClose={() => setEditing(null)} />
+                </td>
+              )}
+              {signedIn && (
+                <td>
+                  <button type="button" aria-label={`Edit name of ${s.title}`} onClick={() => setNaming(s.id)} className="flex size-12 items-center justify-center">
+                    <Pencil aria-hidden className="size-5" strokeWidth={2} />
+                  </button>
                 </td>
               )}
             </tr>

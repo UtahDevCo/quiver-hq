@@ -9,6 +9,7 @@ import { SwitchGlyph } from '@/ui/switch-glyph.tsx';
 import { TASKS, type Task } from './dock.tsx';
 import { FretboardStrip } from './fretboard-strip.tsx';
 import { ScoreStage, StudioMessages } from './score-stage.tsx';
+import { SongTitle } from './song-title.tsx';
 import { StudioPanel } from './studio-panel.tsx';
 import type { Tool } from './tool-row.tsx';
 import { goTo, tasksFor, toolsFor } from './tools.ts';
@@ -40,7 +41,9 @@ export function PhoneStudio({ studio, token }: { studio: Studio; token?: string 
               <ChevronLeft aria-hidden className="size-7" strokeWidth={2.75} />
             </Link>
           )}
-          <h1 className="min-w-0 truncate text-[24px] font-black [font-stretch:112%]">{song.title}</h1>
+          <h1 className="min-w-0 truncate text-[24px] font-black [font-stretch:112%]">
+            <SongTitle studio={studio} />
+          </h1>
           <button
             type="button"
             aria-expanded={studio.panel === 'tuning'}

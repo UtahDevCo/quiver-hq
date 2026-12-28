@@ -168,6 +168,19 @@ export function updateSong(song: SongAST): Promise<SongAST> {
   });
 }
 
+export interface SongNames {
+  title: string;
+  artist: string;
+}
+
+export function renameSong(id: string, names: SongNames): Promise<SongAST> {
+  return requestJson<SongAST>(`/api/songs/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(names),
+  });
+}
+
 export async function deleteSong(id: string): Promise<void> {
   await requestJson<void>(`/api/songs/${encodeURIComponent(id)}`, {
     method: 'DELETE',

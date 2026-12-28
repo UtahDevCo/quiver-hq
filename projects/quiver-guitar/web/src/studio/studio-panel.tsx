@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { barsLabel, capitalize, pretty } from '@/lib/music-text.ts';
+import { useRenameOpen } from '@/state/use-rename.ts';
+import { NameForm } from '@/ui/name-form.tsx';
 import { Panel } from '@/ui/panel.tsx';
 import { BackingPanel } from './panels/backing-panel.tsx';
 import { ChangesPanel } from './panels/changes-panel.tsx';
@@ -24,6 +26,8 @@ interface PanelContent {
 function contentFor(name: PanelName, s: Studio, token?: string): PanelContent {
   const { song, tuning, capo, player, now } = s;
   switch (name) {
+    case 'name':
+      return { title: 'Song and artist', body: <NamePanel studio={s} /> };
     case 'tuning':
       return {
         title: 'Tuning and capo',
@@ -94,6 +98,12 @@ function contentFor(name: PanelName, s: Studio, token?: string): PanelContent {
     case 'export':
       return { title: 'Export', hint: 'Take this song to another app.', body: <ExportPanel song={song} tuning={tuning} /> };
   }
+}
+
+function NamePanel({ studio }: { studio: Studio }) {
+  const { song, doc, closePanel } = studio;
+  const rename = useRenameOpen(doc);
+  return <NameForm song={song} onSave={(names) => rename(song.id, names)} onClose={closePanel} />;
 }
 
 export function StudioPanel({ studio, token }: { studio: Studio; token?: string }) {

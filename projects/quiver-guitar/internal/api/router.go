@@ -203,6 +203,7 @@ func (s *Server) vaultRoutes() http.Handler {
 	mux.HandleFunc("POST /api/songs/dedupe", s.handleDedupeSongs)
 	mux.HandleFunc("GET /api/songs/{id}", s.handleGetSong)
 	mux.HandleFunc("PUT /api/songs/{id}", s.handleUpdateSong)
+	mux.HandleFunc("PATCH /api/songs/{id}", s.handleRenameSong)
 	mux.HandleFunc("DELETE /api/songs/{id}", s.handleDeleteSong)
 	mux.HandleFunc("GET /api/songs/{id}/source-info", s.handleGetSongSourceInfo)
 	mux.HandleFunc("GET /api/songs/{id}/source", s.handleGetSongSource)

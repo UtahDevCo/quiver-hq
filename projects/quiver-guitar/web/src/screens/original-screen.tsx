@@ -9,9 +9,11 @@ import { useTranscriptions } from '@/state/transcriptions.tsx';
 import { useAiModel } from '@/state/use-ai-model.ts';
 import { ScoreView } from '@/studio/score-view.tsx';
 import { usePlayer } from '@/studio/use-player.ts';
+import { useRenameOpen } from '@/state/use-rename.ts';
 import { HeaderBar } from '@/ui/header-bar.tsx';
 import { Message } from '@/ui/message.tsx';
 import { ModelPicker } from '@/ui/model-picker.tsx';
+import { NameForm } from '@/ui/name-form.tsx';
 import { ProgressStrip } from '@/ui/progress-strip.tsx';
 import { CheckBar } from './original/check-bar.tsx';
 import { PastRuns } from './original/past-runs.tsx';
@@ -31,6 +33,8 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
   const [pdfOnly, setPdfOnly] = useState(false);
   const [runsOpen, setRunsOpen] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const rename = useRenameOpen(doc);
   const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const runsButton = useRef<HTMLButtonElement>(null);
@@ -86,7 +90,15 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
     >
       <HeaderBar back={written ? { href: songPath(song.id), label: 'Score' } : { href: '/', label: 'Songs' }} title={song.title}>
         <span className="text-[18px] max-sm:hidden">Original PDF</span>
+        <button type="button" aria-expanded={naming} onClick={() => setNaming(!naming)} className="ml-auto min-h-12 font-semibold">
+          Edit name
+        </button>
       </HeaderBar>
+      {naming && (
+        <section aria-label="Song and artist" className="shrink-0 bg-blue px-6 py-4 max-sm:px-4">
+          <NameForm wide song={song} onSave={(names) => rename(song.id, names)} onClose={() => setNaming(false)} />
+        </section>
+      )}
       {!busy && <ProgressStrip except={unfinished && song.id} />}
       {pdf.state === 'ready' && (
         <section aria-label="PDF tools" className="flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-2 bg-blue px-6 max-sm:px-2">
