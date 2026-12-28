@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export type SongScreen = 'studio' | 'original' | 'campfire' | 'chords' | 'changes' | 'words';
+export type SongScreen = 'studio' | 'original' | 'campfire' | 'chords' | 'changes' | 'words' | 'fix';
 
 export type Route =
   | { name: 'songs' }
@@ -18,6 +18,7 @@ const SONG_SCREENS: Record<string, SongScreen> = {
   chords: 'chords',
   changes: 'changes',
   words: 'words',
+  fix: 'fix',
 };
 
 /** Shared links never reach the uploader's original, and have no song to add chords to. */
@@ -49,7 +50,7 @@ export function parseRoute(pathname: string, search = ''): Route {
 }
 
 export function needsAccount(route: Route): boolean {
-  return route.name === 'add' || route.name === 'singalongs' || (route.name === 'song' && (route.screen === 'original' || route.screen === 'words'));
+  return route.name === 'add' || route.name === 'singalongs' || (route.name === 'song' && ['original', 'words', 'fix'].includes(route.screen));
 }
 
 /** Where Back goes from Account. Signed out, a page that needs an account would send the visitor straight back. */

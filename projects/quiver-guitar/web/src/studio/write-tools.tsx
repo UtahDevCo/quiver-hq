@@ -45,8 +45,8 @@ export function WriteTools({ writer, range }: WriteToolsProps) {
       <select
         aria-label="Note length"
         disabled={nothing}
-        value={`${beat?.duration ?? 8}${beat?.dotted ? '.' : ''}`}
-        onChange={(e) => writer.setLength(parseInt(e.target.value, 10) as Duration, e.target.value.endsWith('.'))}
+        value={`${beat?.duration ?? 8}${beat?.dotted ? '.' : beat?.triplet ? 't' : ''}`}
+        onChange={(e) => writer.setLength(parseInt(e.target.value, 10) as Duration, e.target.value.endsWith('.'), e.target.value.endsWith('t'))}
         className="field shrink-0 font-semibold"
       >
         {LENGTHS.flatMap((l) => [
@@ -55,6 +55,9 @@ export function WriteTools({ writer, range }: WriteToolsProps) {
           </option>,
           <option key={`${l.value}.`} value={`${l.value}.`}>
             Dotted {l.label.toLowerCase()}
+          </option>,
+          <option key={`${l.value}t`} value={`${l.value}t`}>
+            Triplet {l.label.toLowerCase()}
           </option>,
         ])}
       </select>

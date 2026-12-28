@@ -124,7 +124,7 @@ export function joinWords(tokens: string[]): string {
 }
 
 export function beatLength(beat: Beat): number {
-  return (1 / beat.duration) * (beat.dotted ? 1.5 : 1);
+  return (1 / beat.duration) * (beat.dotted ? 1.5 : 1) * (beat.triplet ? 2 / 3 : 1);
 }
 
 /** One span per chord change, however many bars it lasts. A new section, or a shape picked for one chord, also starts one. */

@@ -12,8 +12,8 @@ import (
 // a quarter of the tokens that nested JSON does, and reads as accurately.
 const compactFormat = `
 Return JSON. Write each beat as one compact string:
-  duration ("1","2","4","8","16", with "." after it when dotted), then each note as string/fret with an optional technique code, then ^chord if a chord symbol sits above that beat, then ~lyric last if a syllable sits under it.
-Examples: "8 2/1h 3/0 4/2 ^C ~why" is an eighth note C chord with a hammer-on on string 2; "4. 6/3" is a dotted quarter; "4" alone is a quarter rest.
+  duration ("1","2","4","8","16", with "." after it when dotted, or "t" when it sits under a printed 3 bracket as part of a triplet), then each note as string/fret with an optional technique code, then ^chord if a chord symbol sits above that beat, then ~lyric last if a syllable sits under it.
+Examples: "8 2/1h 3/0 4/2 ^C ~why" is an eighth note C chord with a hammer-on on string 2; "4. 6/3" is a dotted quarter; "8t 1/2" is one of three triplet eighths; "4" alone is a quarter rest.
 Put ? straight after the duration ("8? 2/1") on each beat you worked out instead of reading from the TAB. A bar with nothing left to go on is a single "1?".
 Omit keySignature, tempo, capo, tuningId and timeSignature unless printed in this image.
 `
@@ -75,6 +75,8 @@ func parseCompactOMR(raw string) (*geminiOMRPayload, error) {
 	return &out, nil
 }
 
+var compactLength = regexp.MustCompile(`^(\d{1,2})([.t?]*)$`)
+
 var compactNote = regexp.MustCompile(`^([1-6])/(\d{1,2}|[xX])([a-zA-Z]*)$`)
 
 func parseCompactBeat(text string) (geminiOMRBeat, error) {
@@ -83,13 +85,12 @@ func parseCompactBeat(text string) (geminiOMRBeat, error) {
 	if len(fields) == 0 {
 		return geminiOMRBeat{}, fmt.Errorf("beat %q has no duration", text)
 	}
-	length, guessed := strings.CutSuffix(fields[0], "?")
-	length, dotted := strings.CutSuffix(length, ".")
-	duration, err := strconv.Atoi(length)
-	if err != nil {
+	length := compactLength.FindStringSubmatch(fields[0])
+	if length == nil {
 		return geminiOMRBeat{}, fmt.Errorf("beat %q has no duration", text)
 	}
-	beat := geminiOMRBeat{Duration: flexInt(duration), Dotted: dotted, Guessed: guessed, Lyric: strings.TrimSpace(lyric), Notes: []geminiOMRNote{}}
+	duration, _ := strconv.Atoi(length[1])
+	beat := geminiOMRBeat{Duration: flexInt(duration), Dotted: strings.Contains(length[2], "."), Triplet: strings.Contains(length[2], "t"), Guessed: strings.Contains(length[2], "?"), Lyric: strings.TrimSpace(lyric), Notes: []geminiOMRNote{}}
 	for _, field := range fields[1:] {
 		if chord, ok := strings.CutPrefix(field, "^"); ok {
 			beat.Chord = chord

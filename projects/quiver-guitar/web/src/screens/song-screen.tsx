@@ -13,6 +13,7 @@ import { ChordChangesScreen } from './chord-changes-screen.tsx';
 import { ChordFinderScreen } from './chord-finder-screen.tsx';
 import { OriginalScreen } from './original-screen.tsx';
 
+const FixScreen = lazy(() => import('./fix-screen.tsx').then((m) => ({ default: m.FixScreen })));
 const WordsScreen = lazy(() => import('./words-screen.tsx').then((m) => ({ default: m.WordsScreen })));
 
 interface SongScreenProps {
@@ -66,6 +67,8 @@ export function SongScreen({ songId, token, screen }: SongScreenProps) {
       return <ChordFinderScreen song={song} />;
     case 'words':
       return <WordsScreen doc={doc} song={song} />;
+    case 'fix':
+      return <FixScreen doc={doc} song={song} />;
     case 'original':
       return <OriginalScreen doc={doc} song={song} />;
     default:

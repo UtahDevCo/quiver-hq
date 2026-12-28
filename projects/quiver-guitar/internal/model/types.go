@@ -76,6 +76,7 @@ type Note struct {
 type Beat struct {
 	Duration int    `json:"duration"`
 	Dotted   bool   `json:"dotted,omitempty"`
+	Triplet  bool   `json:"triplet,omitempty"` // lasts two thirds as long
 	Chord    string `json:"chord,omitempty"`
 	Lyric    string `json:"lyric,omitempty"`
 	// Verses holds the words sung here the second time through, the third, and so on.
@@ -96,6 +97,7 @@ const (
 type Measure struct {
 	Index        int          `json:"index"`
 	Check        string       `json:"check,omitempty"`
+	Line         int          `json:"line,omitempty"` // the printed line it was read from, counted from 1
 	Chord        string       `json:"chord,omitempty"`
 	StrumPattern string       `json:"strumPattern,omitempty"`
 	Lyrics       []LyricPoint `json:"lyrics,omitempty"`

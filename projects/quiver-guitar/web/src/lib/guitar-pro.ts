@@ -30,6 +30,7 @@ function toBeat(beat: alphaTab.model.Beat): Beat {
   return {
     duration: duration > 0 ? (DURATIONS.includes(duration) ? duration : 16) : 1,
     ...(beat.dots > 0 ? { dotted: true } : {}),
+    ...(beat.tupletNumerator === 3 ? { triplet: true } : {}),
     ...(beat.chord?.name ? { chord: beat.chord.name } : {}),
     ...(beat.lyrics?.[0] ? { lyric: beat.lyrics[0] } : {}),
     notes,

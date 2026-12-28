@@ -6,15 +6,29 @@ export interface NoteSelection extends BeatRef {
   string: number;
 }
 
+export interface BarMark {
+  bar: number;
+  kind: 'wrong' | 'doubt' | 'fixed';
+}
+
+const MARKS: Record<BarMark['kind'], string> = {
+  wrong: 'bg-pink/50 outline-3 outline-red',
+  doubt: 'outline-2 outline-dashed outline-navy',
+  fixed: 'bg-blue-hover',
+};
+
 interface ScoreViewProps {
   player: Player;
   /** The chart covers the notes, which keep their layout so playback still works. */
   hidden: boolean;
   selection: NoteSelection | null;
   outline: LoopRange | null;
+  marks?: BarMark[];
   chordNames: string[];
   onPickNote: (at: BeatRef & { string?: number }) => void;
   onPickChord: (chord: string, at: BeatRef) => void;
+  /** Dragging across bars loops them unless this does something else with them. */
+  onPickRange?: (range: LoopRange) => void;
   footer?: ReactNode;
 }
 
@@ -34,7 +48,7 @@ function mergeByLine(player: Player, range: LoopRange): Box[] {
 }
 
 export function ScoreView(props: ScoreViewProps) {
-  const { player, hidden, selection, outline, chordNames, onPickNote, onPickChord, footer } = props;
+  const { player, hidden, selection, outline, marks, chordNames, onPickNote, onPickChord, onPickRange, footer } = props;
   const scroller = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const drag = useRef<{ start: BeatRef; bar: number } | null>(null);
@@ -52,6 +66,14 @@ export function ScoreView(props: ScoreViewProps) {
   const red = dragRange ?? loop;
   const loopLines = useMemo(() => (red ? mergeByLine(player, red) : []), [engine, layout, red]);
   const outlines = useMemo(() => (outline ? mergeByLine(player, outline) : []), [engine, layout, outline]);
+
+  const marked = useMemo(
+    () => (marks ?? []).flatMap(({ bar, kind }) => {
+      const box = engine?.barBox(bar);
+      return box ? [{ bar, kind, box }] : [];
+    }),
+    [engine, layout, marks],
+  );
 
   useEffect(() => {
     const names = new Set(chordNames);
@@ -100,7 +122,7 @@ export function ScoreView(props: ScoreViewProps) {
     const started = drag.current;
     drag.current = null;
     if (dragRange) {
-      player.setLoop(dragRange);
+      (onPickRange ?? player.setLoop)(dragRange);
       setDragRange(null);
       return;
     }
@@ -129,6 +151,9 @@ export function ScoreView(props: ScoreViewProps) {
       >
         <div ref={sheet} className="relative cursor-pointer select-none">
           <div data-chrome aria-hidden className="pointer-events-none absolute inset-0">
+            {marked.map((m) => (
+              <span key={m.bar} className={`absolute ${MARKS[m.kind]}`} style={place(m.box, -2)} />
+            ))}
             {outlines.map((b, i) => (
               <span key={i} className="absolute outline-3 outline-red" style={place(b)} />
             ))}

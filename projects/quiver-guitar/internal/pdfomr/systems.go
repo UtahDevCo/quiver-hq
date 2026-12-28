@@ -36,8 +36,9 @@ func (m inkMap) count(y, x0, x1 int) int {
 
 type system struct {
 	yBand
-	noTab bool // a staff whose TAB wasn't found, so it may be cut off or smeared
-	lost  bool // a block of solid scan damage big enough to hide music
+	tab   yBand // the rows of its TAB, when it was found
+	noTab bool  // a staff whose TAB wasn't found, so it may be cut off or smeared
+	lost  bool  // a block of solid scan damage big enough to hide music
 }
 
 // tabSystems splits a page into one band per TAB staff, each holding the staff, chords and
@@ -70,6 +71,9 @@ func tabSystems(m inkMap) (bands []system, hasStaff bool) {
 	bands = make([]system, len(tabs))
 	for i := range tabs {
 		bands[i].noTab = tabs[i].noTab
+		if !tabs[i].noTab {
+			bands[i].tab = tabs[i].yBand
+		}
 		if i > 0 {
 			cut := widestBlank(m, tabs[i-1].y1+1, tops[i])
 			bands[i-1].y1, bands[i].y0 = cut, cut

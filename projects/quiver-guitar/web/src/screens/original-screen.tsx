@@ -15,10 +15,9 @@ import { Message } from '@/ui/message.tsx';
 import { ModelPicker } from '@/ui/model-picker.tsx';
 import { NameForm } from '@/ui/name-form.tsx';
 import { ProgressStrip } from '@/ui/progress-strip.tsx';
-import { CheckBar } from './original/check-bar.tsx';
 import { PastRuns } from './original/past-runs.tsx';
 import { RunAgain } from './original/run-again.tsx';
-import { useChecks, type Check } from './original/use-checks.ts';
+import { SoundCheck } from './original/sound-check.tsx';
 import { useOriginalPdf } from './original/use-original-pdf.ts';
 
 const TOOL = 'min-h-12 shrink-0 px-4 font-bold';
@@ -27,7 +26,6 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
   const pdf = useOriginalPdf(song.id);
   const ai = useAiModel();
   const { jobFor, enqueue } = useTranscriptions();
-  const checks = useChecks(song, doc);
   const job = jobFor(song.id);
   const busy = job?.state === 'running' || job?.state === 'waiting';
   const [pdfOnly, setPdfOnly] = useState(false);
@@ -152,12 +150,12 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
             <section aria-label="Printed page" className="min-h-0 min-w-0 flex-1 bg-pdf max-sm:min-h-[60vh]">
               <iframe title={`${song.title}, original PDF`} src={`${pdf.url}#toolbar=0&navpanes=0&view=FitH`} className="block size-full max-sm:h-[60vh]" />
             </section>
-            {written && !pdfOnly && <YourTab song={song} check={checks.current} />}
+            {written && !pdfOnly && <YourTab song={song} />}
           </>
         )}
         {runsOpen && <PastRuns songId={song.id} onClose={closeRuns} />}
       </div>
-      {pdf.state === 'ready' && (written || busy) && <CheckBar songId={song.id} checks={checks} job={job} />}
+      {pdf.state === 'ready' && (written || busy) && <SoundCheck song={song} job={job} />}
     </div>
   );
 }
@@ -189,7 +187,10 @@ function NoPdf({ onChoose }: { onChoose: (file: File) => void }): ReactNode {
   );
 }
 
-function YourTab({ song, check }: { song: SongAST; check: Check | null }) {
+const NO_CHORDS: string[] = [];
+const TOP = { bar: 0, beat: 0 };
+
+function YourTab({ song }: { song: SongAST }) {
   const player = usePlayer({
     song,
     tuning: song.tuning,
@@ -199,20 +200,17 @@ function YourTab({ song, check }: { song: SongAST; check: Check | null }) {
     concertNames: false,
     hideNumbers: false,
     barsPerRow: 2,
-    start: { bar: 0, beat: 0 },
+    start: TOP,
   });
   const { seek } = player;
-  useEffect(() => {
-    if (check) seek({ bar: check.bar, beat: check.beat });
-  }, [check?.id, seek]);
   return (
     <section aria-label="Your tab" className="relative min-h-0 min-w-0 flex-1 max-sm:min-h-[60vh]">
       <ScoreView
         player={player}
         hidden={false}
-        selection={check?.note ? { bar: check.bar, beat: check.beat, string: check.note.string } : null}
-        outline={check && !check.note ? { from: check.bar, to: check.bar } : null}
-        chordNames={[]}
+        selection={null}
+        outline={null}
+        chordNames={NO_CHORDS}
         onPickNote={seek}
         onPickChord={(_, at) => seek(at)}
       />

@@ -120,7 +120,7 @@ export function removeNoteFromBeat(
 }
 
 /**
- * Sets the rhythmic duration (and optionally dotted flag) for a beat.
+ * Sets the rhythmic duration (and optionally the dotted and triplet flags) for a beat.
  */
 export function setBeatDuration(
   song: SongAST,
@@ -128,6 +128,7 @@ export function setBeatDuration(
   beatIndex: number,
   duration: 1 | 2 | 4 | 8 | 16,
   dotted?: boolean,
+  triplet?: boolean,
 ): SongAST {
   return updateBeatInSong(song, measureIndex, beatIndex, (beat) => {
     const next: Beat = {
@@ -139,6 +140,13 @@ export function setBeatDuration(
         next.dotted = true;
       } else {
         delete next.dotted;
+      }
+    }
+    if (triplet !== undefined) {
+      if (triplet) {
+        next.triplet = true;
+      } else {
+        delete next.triplet;
       }
     }
     return next;

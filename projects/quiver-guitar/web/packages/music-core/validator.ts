@@ -33,14 +33,14 @@ function estimateNoteMidi(note: Note): number {
 
 /**
  * Computes the rhythmic duration of a single beat in whole-note units.
- * Dotted notes are 1.5x their base duration.
+ * Dotted notes are 1.5x their base duration, and triplets two thirds of it.
  */
 export function getBeatWholeNoteDuration(beat: Beat): number {
   if (!beat.duration || beat.duration <= 0) {
     return 0;
   }
   const base = 1 / beat.duration;
-  return beat.dotted ? base * 1.5 : base;
+  return base * (beat.dotted ? 1.5 : 1) * (beat.triplet ? 2 / 3 : 1);
 }
 
 /**

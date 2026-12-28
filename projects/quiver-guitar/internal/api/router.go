@@ -68,6 +68,9 @@ type Server struct {
 	transcribeMu       sync.RWMutex
 	transcribeProgress map[string]pdfomr.OMRProgress
 	transcribeJobs     map[string]*transcriptionJob
+
+	printedMu sync.Mutex
+	printed   map[string]*pdfomr.PrintedMusic
 }
 
 // NewServer creates a Server with default embedded SPA assets.
@@ -260,6 +263,9 @@ func (s *Server) vaultRoutes() http.Handler {
 	mux.HandleFunc("POST /api/songs/{id}/transcribe", s.handleTranscribeSong)
 	mux.HandleFunc("DELETE /api/songs/{id}/transcribe", s.handleStopTranscription)
 	mux.HandleFunc("GET /api/songs/{id}/transcribe/progress", s.handleGetTranscribeProgress)
+	mux.HandleFunc("GET /api/songs/{id}/printed", s.handleGetPrintedMusic)
+	mux.HandleFunc("GET /api/songs/{id}/printed/pages/{page}", s.handleGetPrintedPage)
+	mux.HandleFunc("POST /api/songs/{id}/printed/bars/{bar}/read", s.handleRereadBar)
 	mux.HandleFunc("GET /api/songs/{id}/transcriptions", s.handleListSongTranscriptions)
 	mux.HandleFunc("GET /api/transcriptions/estimate", s.handleEstimateTranscription)
 	mux.HandleFunc("GET /api/transcriptions/spend", s.handleTranscriptionSpend)

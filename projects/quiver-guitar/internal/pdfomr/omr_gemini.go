@@ -118,6 +118,7 @@ type geminiOMRNote struct {
 type geminiOMRBeat struct {
 	Duration flexInt         `json:"duration"`
 	Dotted   bool            `json:"dotted,omitempty"`
+	Triplet  bool            `json:"triplet,omitempty"`
 	Chord    string          `json:"chord,omitempty"`
 	Lyric    string          `json:"lyric,omitempty"`
 	Strum    string          `json:"strum,omitempty"`
@@ -130,6 +131,7 @@ type geminiOMRMeasure struct {
 	StrumPattern string          `json:"strumPattern,omitempty"`
 	Beats        []geminiOMRBeat `json:"beats"`
 	Check        string          `json:"-"`
+	Line         int             `json:"-"`
 }
 
 type geminiOMRSection struct {
@@ -195,16 +197,8 @@ func TranscribePDFWithGeminiWithProgress(
 	return TranscribePDFWithProviderWithProgress(ctx, "gemini", apiKey, modelName, pdfPath, entry, onProgress)
 }
 
-func callGeminiVisionStrip(
-	ctx context.Context,
-	client *http.Client,
-	apiKey, modelName string,
-	pngPath string,
-	entry model.SongbookTOCEntry,
-	pageNum, totalPages, stripNum, stripCnt int,
-	isStrip, noTab bool,
-) (*geminiOMRPayload, geminiBatchUsage, error) {
-	promptText := strings.TrimSuffix(buildOMRStripPrompt(entry, pageNum, totalPages, stripNum, stripCnt, isStrip, noTab), omrJSONFormat) + compactFormat
+func askGemini(ctx context.Context, client *http.Client, apiKey, modelName, pngPath, instructions, thinking string) (*geminiOMRPayload, geminiBatchUsage, error) {
+	promptText := instructions + compactFormat
 
 	raw, err := os.ReadFile(pngPath)
 	if err != nil {
@@ -227,7 +221,7 @@ func callGeminiVisionStrip(
 			"schema":    compactResponseSchema(),
 		},
 		"generation_config": map[string]any{
-			"thinking_level": "low",
+			"thinking_level": thinking,
 		},
 	}
 	payloadBytes, err := json.Marshal(reqBody)
@@ -369,6 +363,7 @@ func stitchAndNormalizeSections(rawSections []geminiOMRSection, tuningStrings []
 				beats = append(beats, model.Beat{
 					Duration: normalizeDuration(int(rb.Duration)),
 					Dotted:   rb.Dotted,
+					Triplet:  rb.Triplet,
 					Chord:    strings.TrimSpace(rb.Chord),
 					Lyric:    strings.TrimSpace(rb.Lyric),
 					Strum:    strings.TrimSpace(rb.Strum),
@@ -386,6 +381,7 @@ func stitchAndNormalizeSections(rawSections []geminiOMRSection, tuningStrings []
 				Index:        measureIdx,
 				Chord:        chord,
 				Check:        barCheck(rm),
+				Line:         rm.Line,
 				StrumPattern: strings.TrimSpace(rm.StrumPattern),
 				Beats:        beats,
 			})

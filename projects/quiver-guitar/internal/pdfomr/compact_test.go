@@ -106,8 +106,8 @@ func TestTabSystems(t *testing.T) {
 		want  []system
 		staff bool
 	}{
-		"each staff keeps its TAB":      {[]bool{true, true}, []system{{yBand: yBand{200, 396}}, {yBand: yBand{600, 796}}}, true},
-		"a staff missing its TAB stays": {[]bool{true, false, true}, []system{{yBand: yBand{200, 396}}, {yBand: yBand{600, 641}, noTab: true}, {yBand: yBand{1000, 1196}}}, true},
+		"each staff keeps its TAB":      {[]bool{true, true}, []system{{yBand: yBand{200, 396}, tab: yBand{330, 395}}, {yBand: yBand{600, 796}, tab: yBand{730, 795}}}, true},
+		"a staff missing its TAB stays": {[]bool{true, false, true}, []system{{yBand: yBand{200, 396}, tab: yBand{330, 395}}, {yBand: yBand{600, 641}, noTab: true}, {yBand: yBand{1000, 1196}, tab: yBand{1130, 1195}}}, true},
 		"an advert has no music":        {nil, nil, false},
 	} {
 		if got, staff := tabSystems(page(c.tabs...)); !reflect.DeepEqual(got, c.want) || staff != c.staff {

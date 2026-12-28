@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fixtureJson from '../../../../internal/testsong/fixture.json';
-import { exportSongToMusicXML, importMusicXMLToSong } from '../index.ts';
+import { compileSongToAlphaTex, exportSongToMusicXML, importMusicXMLToSong, validateMeasure } from '../index.ts';
 import type { SongAST } from '../types.ts';
 
 const fixture = fixtureJson as SongAST;
@@ -45,5 +45,23 @@ describe('MusicXML 4.0 export & import roundtrip', () => {
     expect(roundMeasures[7].beats[0].chord).toBe('A/E');
     expect(roundMeasures[8].beats[0].chord).toBe('G/B');
     expect(roundMeasures[9].beats[0].chord).toBe('D/E');
+  });
+});
+
+describe('triplets', () => {
+  it('keep their length through MusicXML and on the score', () => {
+    const eighth = { duration: 8, triplet: true, notes: [{ string: 1, fret: 2 }] };
+    const beats = [eighth, eighth, eighth, { duration: 2, dotted: true, notes: [{ string: 6, fret: 3 }] }];
+    const song: SongAST = {
+      ...fixture,
+      timeSignature: { numerator: 4, denominator: 4 },
+      sections: [{ id: 'a', name: 'A', measures: [{ index: 0, beats }] }],
+    };
+    expect(validateMeasure(song.sections[0].measures[0], song.timeSignature)).toEqual([]);
+    expect(compileSongToAlphaTex(song, { stage: 1 })).toContain('tu 3');
+    const back = importMusicXMLToSong(exportSongToMusicXML(song), 'x.musicxml').sections[0].measures[0].beats;
+    expect(back.map((b) => [b.duration, Boolean(b.dotted), Boolean(b.triplet)])).toEqual([
+      [8, false, true], [8, false, true], [8, false, true], [2, true, false],
+    ]);
   });
 });

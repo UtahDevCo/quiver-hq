@@ -40,6 +40,7 @@ export function toolsFor(task: Task, s: Studio, go: (screen: SongScreen) => void
     return [
       { kind: 'panel', label: 'Notes', panel: 'notes' },
       { kind: 'action', label: hasWords(s.song) ? 'Change the words' : 'Add the words', onClick: () => go('words') },
+      ...(hasOriginalPdf(s.song) ? [{ kind: 'action', label: 'Fix mistakes', onClick: () => go('fix') } as const] : []),
       { kind: 'action', label: hasOriginalPdf(s.song) ? 'Check against PDF' : 'Add the original PDF', onClick: () => go('original') },
     ];
   }

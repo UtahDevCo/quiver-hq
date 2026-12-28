@@ -55,6 +55,7 @@ function playsTheSame(a: SongAST, b: SongAST, from: number, to: number): boolean
         m.beats.map((beat) => [
           beat.duration,
           Boolean(beat.dotted),
+          Boolean(beat.triplet),
           [...beat.notes].sort((x, y) => x.string - y.string).map((n) => [n.string, n.fret, n.technique ?? '']),
         ]),
       ),
@@ -105,8 +106,8 @@ export function useWriter({ doc, active, tuning, capo, onSelect }: WriterInput) 
     const { bar, beat: b, string } = selection;
     edit((s) => (fret === null ? removeNoteFromBeat(s, bar, b, string) : setNoteOnBeat(s, bar, b, string, Math.min(MAX_FRET, fret))));
   };
-  const setLength = (duration: Duration, dotted: boolean) => {
-    if (selection) edit((s) => setBeatDuration(s, selection.bar, selection.beat, duration, dotted));
+  const setLength = (duration: Duration, dotted: boolean, triplet: boolean) => {
+    if (selection) edit((s) => setBeatDuration(s, selection.bar, selection.beat, duration, dotted, triplet));
   };
   const toggleTechnique = (technique: NoteTechnique) => {
     if (selection && note) edit((s) => toggleBeatTechnique(s, selection.bar, selection.beat, selection.string, technique));

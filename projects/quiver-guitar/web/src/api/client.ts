@@ -2,6 +2,7 @@ import type {
   Annotation,
   BarTakeResult,
   GuitarProfile,
+  Measure,
   MeasureMastery,
   MeasurePatch,
   PdfStrip,
@@ -484,6 +485,48 @@ export interface TranscribeRequest {
   note?: string;
   /** Reads every line again instead of keeping the ones already read. */
   fresh?: boolean;
+}
+
+/** Where a bar sits on a page, in that page's pixels. Lines and pages count from 1. */
+export interface PrintedBar {
+  page: number;
+  line: number;
+  pos: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** The barlines couldn't be found, so the box holds the whole line. */
+  whole?: boolean;
+}
+
+export interface PrintedMusic {
+  pages: Array<{ width: number; height: number }>;
+  bars: PrintedBar[] | null;
+  costPerBarUsd: number;
+}
+
+export function getPrintedMusic(songId: string): Promise<PrintedMusic> {
+  return requestJson<PrintedMusic>(`/api/songs/${encodeURIComponent(songId)}/printed`);
+}
+
+export function getPrintedPage(songId: string, page: number): Promise<Blob> {
+  return fetchPrivateFile(`/api/songs/${encodeURIComponent(songId)}/printed/pages/${page}`);
+}
+
+export interface BarReading {
+  measure: Measure;
+  costUsd: number;
+}
+
+/** Has the AI read one printed bar again. The song isn't changed. */
+export function rereadBar(songId: string, printed: number, ask: { note?: string; harder?: boolean }, signal: AbortSignal): Promise<BarReading> {
+  return requestJson<BarReading>(`/api/songs/${encodeURIComponent(songId)}/printed/bars/${printed}/read`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(ask),
+    signal,
+  });
 }
 
 export function stopSongTranscription(songId: string): Promise<void> {

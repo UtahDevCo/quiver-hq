@@ -79,18 +79,20 @@ const FIFTHS_TO_KEY: Record<number, string> = {
   [-6]: 'Gb',
 };
 
-function durationToMusicXml(duration: number, dotted?: boolean): { ticks: number; type: string } {
-  // divisions = 4 (quarter note = 4 ticks)
+const TRIPLET = '        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>';
+
+function durationToMusicXml({ duration, dotted, triplet }: Beat): { ticks: number; type: string } {
+  // 12 to a quarter note divides evenly into triplet sixteenths.
   const map: Record<number, { ticks: number; type: string }> = {
-    1: { ticks: 16, type: 'whole' },
-    2: { ticks: 8, type: 'half' },
-    4: { ticks: 4, type: 'quarter' },
-    8: { ticks: 2, type: 'eighth' },
-    16: { ticks: 1, type: '16th' },
+    1: { ticks: 48, type: 'whole' },
+    2: { ticks: 24, type: 'half' },
+    4: { ticks: 12, type: 'quarter' },
+    8: { ticks: 6, type: 'eighth' },
+    16: { ticks: 3, type: '16th' },
   };
-  const base = map[duration] ?? { ticks: 4, type: 'quarter' };
+  const base = map[duration] ?? { ticks: 12, type: 'quarter' };
   return {
-    ticks: dotted ? Math.round(base.ticks * 1.5) : base.ticks,
+    ticks: Math.round(base.ticks * (dotted ? 1.5 : 1) * (triplet ? 2 / 3 : 1)),
     type: base.type,
   };
 }
@@ -251,7 +253,7 @@ export function exportSongToMusicXML(song: SongAST): string {
       if (measureNumber === 1) {
         out.push(
           '      <attributes>',
-          '        <divisions>4</divisions>',
+          '        <divisions>12</divisions>',
           '        <key>',
           `          <fifths>${fifths}</fifths>`,
           '        </key>',
@@ -308,7 +310,7 @@ export function exportSongToMusicXML(song: SongAST): string {
           if (harmonyXml) out.push(harmonyXml);
         }
 
-        const { ticks, type } = durationToMusicXml(beat.duration, beat.dotted);
+        const { ticks, type } = durationToMusicXml(beat);
 
         if (beat.notes.length === 0) {
           out.push(
@@ -318,6 +320,7 @@ export function exportSongToMusicXML(song: SongAST): string {
             `        <type>${type}</type>`,
           );
           if (beat.dotted) out.push('        <dot/>');
+          if (beat.triplet) out.push(TRIPLET);
           out.push('      </note>');
         } else {
           beat.notes.forEach((note, noteIdx) => {
@@ -349,6 +352,7 @@ export function exportSongToMusicXML(song: SongAST): string {
             if (beat.dotted) {
               out.push('        <dot/>');
             }
+            if (beat.triplet) out.push(TRIPLET);
             out.push(
               '        <notations>',
               '          <technical>',
@@ -517,6 +521,7 @@ export function importMusicXMLToSong(xml: string, filename?: string): SongAST {
       const ticks = Number(extractTagText(body, 'duration') ?? String(divisions)) || divisions;
       const typeStr = extractTagText(body, 'type') ?? '';
       const dotted = /<dot\s*\/>/i.test(body);
+      const triplet = extractTagText(body, 'actual-notes') === '3';
       const duration = musicXmlTypeToDuration(typeStr, ticks, divisions);
 
       const lyricBlockMatch = /<lyric\b[^>]*>([\s\S]*?)<\/lyric>/i.exec(body);
@@ -558,6 +563,7 @@ export function importMusicXMLToSong(xml: string, filename?: string): SongAST {
         const beat: Beat = {
           duration,
           dotted: dotted || undefined,
+          ...(triplet ? { triplet } : {}),
           chord: pendingChord,
           lyric: lyricText || undefined,
           notes: noteObj ? [noteObj] : [],

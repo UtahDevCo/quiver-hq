@@ -267,6 +267,16 @@ type strip struct {
 	system
 }
 
+func findSystems(img image.Image, ink inkMap) []system {
+	systems, hasStaff := tabSystems(ink)
+	if systems == nil && hasStaff {
+		for _, band := range inkBands(img) {
+			systems = append(systems, system{yBand: band})
+		}
+	}
+	return withLostMusic(ink, systems)
+}
+
 func slicePage(pngPath, outDir, prefix string) ([]strip, error) {
 	f, err := os.Open(pngPath)
 	if err != nil {
@@ -286,14 +296,7 @@ func slicePage(pngPath, outDir, prefix string) ([]strip, error) {
 		return nil, errors.New("empty image")
 	}
 
-	ink := newInkMap(img)
-	systems, hasStaff := tabSystems(ink)
-	if systems == nil && hasStaff {
-		for _, band := range inkBands(img) {
-			systems = append(systems, system{yBand: band})
-		}
-	}
-	systems = withLostMusic(ink, systems)
+	systems := findSystems(img, newInkMap(img))
 	if len(systems) == 0 {
 		return nil, nil
 	}

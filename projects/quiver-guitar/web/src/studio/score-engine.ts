@@ -1,4 +1,5 @@
 import * as alphaTab from '@coderline/alphatab';
+import { barHeard } from '@/lib/fix-bars.ts';
 
 export type ScoreProfile = 'score' | 'tab';
 
@@ -112,6 +113,7 @@ export class ScoreEngine {
   private lastTick = 0;
   private heard = { tick: 0, time: 0 };
   private hideNumbers = false;
+  private playedFrom = 0;
 
   constructor(host: HTMLElement, private readonly events: EngineEvents) {
     prepareEnvironment();
@@ -148,6 +150,7 @@ export class ScoreEngine {
   }
 
   play(): void {
+    this.playedFrom = this.lastTick;
     this.api.play();
   }
 
@@ -173,9 +176,13 @@ export class ScoreEngine {
 
   /** Where the music was at a moment on the page's clock, between the position updates that arrive a few times a beat. */
   tickAt(time: number): number {
-    const perMs = ((this.api.score?.tempo ?? 120) * TICKS_PER_QUARTER * this.api.playbackSpeed) / 60000;
     const since = Math.max(-MAX_GUESS_MS, Math.min(MAX_GUESS_MS, time - this.heard.time));
-    return this.heard.tick + since * perMs;
+    return this.heard.tick + since * this.ticksPerMs();
+  }
+
+  /** The bar someone pressing a button at this moment had just heard. */
+  barHeardAt(time: number): number {
+    return barHeard(this.beatStarts(), this.tickAt(time), this.ticksPerMs(), this.playedFrom);
   }
 
   beatStarts(): Array<BeatRef & { tick: number }> {
@@ -244,6 +251,10 @@ export class ScoreEngine {
     return { ...at, string: near?.string };
   }
 
+  private ticksPerMs(): number {
+    return ((this.api.score?.tempo ?? 120) * TICKS_PER_QUARTER * this.api.playbackSpeed) / 60000;
+  }
+
   private moveTo(at: BeatRef): void {
     this.at = at;
     this.events.onBeat(at);
@@ -259,6 +270,7 @@ export class ScoreEngine {
     const beat = this.findBeat(this.at);
     if (!beat) return;
     this.lastTick = beat.absolutePlaybackStart;
+    this.playedFrom = this.lastTick;
     this.heard = { tick: this.lastTick, time: performance.now() };
     this.api.tickPosition = beat.absolutePlaybackStart;
   }

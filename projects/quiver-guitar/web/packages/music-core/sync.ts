@@ -1,5 +1,6 @@
 import type { Measure, SongAST, SyncPoint } from './types.ts';
 import { getConcertMidi, mod12 } from './tuning.ts';
+import { getBeatWholeNoteDuration } from './validator.ts';
 import { parseChordFormula } from './voicings.ts';
 
 export interface MusicalPosition {
@@ -151,7 +152,7 @@ export function findMusicalPositionAtMs(song: SongAST, timeMs: number): MusicalP
     let cursor = 0;
     for (let i = 0; i < measure.beats.length; i++) {
       const b = measure.beats[i];
-      const durBeats = (4 / (b.duration || 4)) * (b.dotted ? 1.5 : 1);
+      const durBeats = 4 * getBeatWholeNoteDuration(b);
       if (beatOffset >= cursor && beatOffset < cursor + durBeats) {
         beatIndex = i;
         break;
@@ -214,7 +215,7 @@ export function buildSongChromaTemplate(song: SongAST): number[][] {
     let noteCount = 0;
 
     for (const beat of measure.beats) {
-      const weight = (4 / (beat.duration || 4)) * (beat.dotted ? 1.5 : 1);
+      const weight = 4 * getBeatWholeNoteDuration(beat);
       for (const note of beat.notes) {
         if (note.fret >= 0 && note.string >= 1 && note.string <= 6) {
           const midi = getConcertMidi(song.tuning.strings, song.capo, note.string, note.fret);

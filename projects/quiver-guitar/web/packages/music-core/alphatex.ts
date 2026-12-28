@@ -236,6 +236,9 @@ export function compileSongToAlphaTex(
         if (beat.dotted) {
           effects.push('d');
         }
+        if (beat.triplet) {
+          effects.push('tu 3');
+        }
 
         const allowChord = !hideAllChords && (!hideMidBarChords || beatIndex === 0);
         const newChord = beat.chord ?? (beatIndex === 0 && opensNewChord ? measureChord : undefined);

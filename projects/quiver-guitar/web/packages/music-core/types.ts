@@ -48,6 +48,8 @@ export interface Beat {
   /** alphaTex duration denominator: 1 (whole), 2 (half), 4 (quarter), 8 (eighth), 16 (sixteenth). */
   duration: number;
   dotted?: boolean;
+  /** One of three notes in the time of two, so it lasts two thirds as long. */
+  triplet?: boolean;
   /** Written (capo-relative) chord symbol (e.g. 'G', 'F#m', 'Bm7', 'A/E'). */
   chord?: string;
   lyric?: string;
@@ -68,6 +70,8 @@ export interface Measure {
   index: number;
   /** Why a transcribed bar needs comparing with the printed page. */
   check?: 'guessed' | 'missing' | 'count';
+  /** The printed line it was transcribed from, counted from 1. */
+  line?: number;
   chord?: string;
   strumPattern?: string;
   lyrics?: MeasureLyric[];

@@ -1229,7 +1229,7 @@ func (s *Store) ModelUsage(ctx context.Context, modelName string) (pages, inputT
 	err = s.db.QueryRowContext(ctx, `
 		SELECT COALESCE(SUM(pages_processed), 0), COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0)
 		FROM transcription_runs
-		WHERE model = ? AND status = 'completed' AND output_tokens > 0 AND created_at >= ?
+		WHERE model = ? AND status = 'completed' AND pages_processed > 0 AND output_tokens > 0 AND created_at >= ?
 	`, modelName, cheaperRunsSince).Scan(&pages, &inputTokens, &outputTokens)
 	return pages, inputTokens, outputTokens, err
 }

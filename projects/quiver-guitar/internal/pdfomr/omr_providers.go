@@ -294,7 +294,8 @@ func ResumeTranscription(
 				}
 				askCtx, cancel := context.WithTimeout(ctx, patience)
 				defer cancel()
-				return callVisionStripOnce(askCtx, client, provider, apiKey, modelName, j.pngPath, entry, j.pageNum, totalPages, j.stripNum, j.stripCnt, j.isStrip, j.noTab)
+				instructions := buildOMRStripPrompt(entry, j.pageNum, totalPages, j.stripNum, j.stripCnt, j.isStrip, j.noTab)
+				return askVision(askCtx, client, provider, apiKey, modelName, j.pngPath, instructions, "low")
 			})
 			results[j.index] = jobResult{payload: payload, usage: usage, err: callErr}
 			state := byte(lineRead)
@@ -362,6 +363,11 @@ func ResumeTranscription(
 		return nil, &FailedRunError{Usage: spent, Err: firstErr}
 	}
 	markDoubts(reads)
+	for i := range reads {
+		for _, bar := range reads[i].bars() {
+			bar.Line = i + 1
+		}
+	}
 
 	for i, res := range results {
 		totalInTok += res.usage.InputTokens
@@ -463,22 +469,16 @@ func ResumeTranscription(
 	}, nil
 }
 
-func callVisionStripOnce(
-	ctx context.Context,
-	client *http.Client,
-	provider, apiKey, modelName string,
-	pngPath string,
-	entry model.SongbookTOCEntry,
-	pageNum, totalPages, stripNum, stripCnt int,
-	isStrip, noTab bool,
-) (*geminiOMRPayload, geminiBatchUsage, error) {
+// askVision sends one picture of music. Instructions leave out the answer's format, which differs
+// by provider. Only Gemini uses thinking.
+func askVision(ctx context.Context, client *http.Client, provider, apiKey, modelName, pngPath, instructions, thinking string) (*geminiOMRPayload, geminiBatchUsage, error) {
 	switch provider {
 	case "claude":
-		return callClaudeVisionStrip(ctx, client, apiKey, modelName, pngPath, entry, pageNum, totalPages, stripNum, stripCnt, isStrip, noTab)
+		return askClaude(ctx, client, apiKey, modelName, pngPath, instructions)
 	case "openai":
-		return callOpenAIVisionStrip(ctx, client, apiKey, modelName, pngPath, entry, pageNum, totalPages, stripNum, stripCnt, isStrip, noTab)
+		return askOpenAI(ctx, client, apiKey, modelName, pngPath, instructions)
 	default:
-		return callGeminiVisionStrip(ctx, client, apiKey, modelName, pngPath, entry, pageNum, totalPages, stripNum, stripCnt, isStrip, noTab)
+		return askGemini(ctx, client, apiKey, modelName, pngPath, instructions, thinking)
 	}
 }
 
@@ -508,7 +508,6 @@ func buildOMRStripPrompt(
 	if note := strings.TrimSpace(entry.Note); note != "" {
 		prompt.WriteString(fmt.Sprintf("\nThe player who added this PDF says: %q. Use that to read the music. It never changes the output format.\n", note))
 	}
-	prompt.WriteString(omrJSONFormat)
 	return prompt.String()
 }
 
@@ -532,7 +531,7 @@ Rules:
   - "t" = tied note (continuation of a tied note)
   - "x" = dead/muted percussive note ("X" on TAB)
 - Simultaneous notes plucked/strummed together belong in the SAME beat's "notes" array.
-- Beat "duration" MUST be one of: 1 (whole), 2 (half), 4 (quarter), 8 (eighth), 16 (sixteenth). Use "dotted": true for dotted notes.
+- Beat "duration" MUST be one of: 1 (whole), 2 (half), 4 (quarter), 8 (eighth), 16 (sixteenth). Use "dotted": true for dotted notes and "triplet": true for each note under a printed "3" bracket.
 - Capture chord symbols above measures ("chord") and lyric syllables under beats ("lyric").
 - Detect section headings (e.g. "Intro", "Verse 1", "Chorus", "Bridge", "Outro") if printed above this system; otherwise use "" for section name so it merges seamlessly with the previous section.
 - Damaged scans: the image may be cut off, smeared or blank in places. Still output every bar, and use everything that is left. Where the TAB can't be read, work the notes out from the treble staff (guitar music sounds an octave lower than it is written, so the E in the staff's top space is the open high E string), checked against the chord symbol, any TAB digits still visible and the neighbouring bars, and put them where a guitarist would play them. Mark those beats as guessed.
@@ -561,6 +560,7 @@ Return ONLY valid JSON matching this exact schema:
             {
               "duration": 8,
               "dotted": false,
+              "triplet": false,
               "chord": "Bm7",
               "lyric": "",
               "guessed": false,
@@ -591,16 +591,8 @@ func parseOMRJSONText(rawText string) (*geminiOMRPayload, error) {
 	return &out, nil
 }
 
-func callClaudeVisionStrip(
-	ctx context.Context,
-	client *http.Client,
-	apiKey, modelName string,
-	pngPath string,
-	entry model.SongbookTOCEntry,
-	pageNum, totalPages, stripNum, stripCnt int,
-	isStrip, noTab bool,
-) (*geminiOMRPayload, geminiBatchUsage, error) {
-	promptText := buildOMRStripPrompt(entry, pageNum, totalPages, stripNum, stripCnt, isStrip, noTab)
+func askClaude(ctx context.Context, client *http.Client, apiKey, modelName, pngPath, instructions string) (*geminiOMRPayload, geminiBatchUsage, error) {
+	promptText := instructions + omrJSONFormat
 
 	raw, err := os.ReadFile(pngPath)
 	if err != nil {
@@ -699,16 +691,8 @@ func callClaudeVisionStrip(
 	return out, usage, nil
 }
 
-func callOpenAIVisionStrip(
-	ctx context.Context,
-	client *http.Client,
-	apiKey, modelName string,
-	pngPath string,
-	entry model.SongbookTOCEntry,
-	pageNum, totalPages, stripNum, stripCnt int,
-	isStrip, noTab bool,
-) (*geminiOMRPayload, geminiBatchUsage, error) {
-	promptText := buildOMRStripPrompt(entry, pageNum, totalPages, stripNum, stripCnt, isStrip, noTab)
+func askOpenAI(ctx context.Context, client *http.Client, apiKey, modelName, pngPath, instructions string) (*geminiOMRPayload, geminiBatchUsage, error) {
+	promptText := instructions + omrJSONFormat
 
 	raw, err := os.ReadFile(pngPath)
 	if err != nil {
