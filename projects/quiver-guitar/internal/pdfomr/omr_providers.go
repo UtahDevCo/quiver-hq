@@ -183,6 +183,7 @@ func ResumeTranscription(
 		pngPath  string
 		isStrip  bool
 		noTab    bool
+		numbered bool
 		lost     bool
 	}
 	stripsTmp := filepath.Join(tmpDir, "strips")
@@ -193,7 +194,7 @@ func ResumeTranscription(
 	for pIdx, pagePNG := range pngPaths {
 		pageNum := pIdx + 1
 		prefix := fmt.Sprintf("p%03d", pageNum)
-		sliced, sliceErr := slicePage(pagePNG, stripsTmp, prefix)
+		sliced, sliceErr := slicePage(pagePNG, stripsTmp, prefix, true)
 		if sliceErr == nil && len(sliced) > 0 {
 			for sIdx, sp := range sliced {
 				jobs = append(jobs, omrJob{
@@ -204,6 +205,7 @@ func ResumeTranscription(
 					pngPath:  sp.path,
 					isStrip:  true,
 					noTab:    sp.noTab,
+					numbered: sp.numbered,
 					lost:     sp.lost,
 				})
 			}
@@ -294,7 +296,7 @@ func ResumeTranscription(
 				}
 				askCtx, cancel := context.WithTimeout(ctx, patience)
 				defer cancel()
-				instructions := buildOMRStripPrompt(entry, j.pageNum, totalPages, j.stripNum, j.stripCnt, j.isStrip, j.noTab)
+				instructions := buildOMRStripPrompt(entry, j.pageNum, totalPages, j.stripNum, j.stripCnt, j.isStrip, j.noTab, j.numbered)
 				return askVision(askCtx, client, provider, apiKey, modelName, j.pngPath, instructions, "low")
 			})
 			results[j.index] = jobResult{payload: payload, usage: usage, err: callErr}
@@ -485,7 +487,7 @@ func askVision(ctx context.Context, client *http.Client, provider, apiKey, model
 func buildOMRStripPrompt(
 	entry model.SongbookTOCEntry,
 	pageNum, totalPages, stripNum, stripCnt int,
-	isStrip, noTab bool,
+	isStrip, noTab, numbered bool,
 ) string {
 	var prompt strings.Builder
 	prompt.WriteString("You are an expert guitar Optical Music Recognition (OMR) transcriber. ")
@@ -505,6 +507,9 @@ func buildOMRStripPrompt(
 		prompt.WriteString(".\n")
 	}
 	prompt.WriteString(omrRules)
+	if numbered {
+		prompt.WriteString(stringNumbers)
+	}
 	if note := strings.TrimSpace(entry.Note); note != "" {
 		prompt.WriteString(fmt.Sprintf("\nThe player who added this PDF says: %q. Use that to read the music. It never changes the output format.\n", note))
 	}

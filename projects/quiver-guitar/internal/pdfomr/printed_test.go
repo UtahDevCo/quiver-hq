@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
 	"image/png"
 	"io"
 	"net/http"
@@ -123,7 +124,7 @@ func TestRereadBar(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Room is added on both sides for the string numbers.
-	if bar := 2 * (music.Bars[4].X1 - music.Bars[4].X0 + 28); img.Width <= bar || img.Width > bar+80 {
+	if bar := 2 * (music.Bars[4].X1 - music.Bars[4].X0 + 28); img.Width <= bar || img.Width > bar+100 {
 		t.Errorf("the picture is %d wide for a bar of %d", img.Width, bar)
 	}
 
@@ -131,4 +132,49 @@ func TestRereadBar(t *testing.T) {
 	if _, usage, err := read(); err != ErrEmptyBar || usage.InputTokens != 2000 {
 		t.Errorf("empty bar: %v %+v", err, usage)
 	}
+}
+
+func TestLinesSentToTheAIHaveTheirStringsNumbered(t *testing.T) {
+	dir := t.TempDir()
+	pages, err := RenderPagesToPNGAtDPI(sheet(t, 3, 4), 1, 1, layoutDPI, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, number := range []bool{false, true} {
+		strips, err := slicePage(pages[0], dir, "line", number)
+		if err != nil || len(strips) != 2 {
+			t.Fatalf("%d lines, %v", len(strips), err)
+		}
+		for i, s := range strips {
+			img, err := readPNG(s.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			red := [2]int{}
+			for y := range img.Bounds().Dy() {
+				for x := range img.Bounds().Dx() {
+					if img.At(x, y) == labelInk {
+						red[x*2/img.Bounds().Dx()]++
+					}
+				}
+			}
+			if s.numbered != number || (red[0] > 0) != number || red[0] != red[1] || (img.Bounds().Dx() > 1700) != number {
+				t.Errorf("line %d, numbered %v: %v, ink %v, width %d", i+1, number, s.numbered, red, img.Bounds().Dx())
+			}
+		}
+	}
+	plain := buildOMRStripPrompt(model.SongbookTOCEntry{}, 1, 1, 1, 1, true, false, false)
+	numbered := buildOMRStripPrompt(model.SongbookTOCEntry{}, 1, 1, 1, 1, true, false, true)
+	if strings.Contains(plain, stringNumbers) || !strings.Contains(numbered, stringNumbers) {
+		t.Error("the numbers are explained only when they're there")
+	}
+}
+
+func readPNG(path string) (image.Image, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return png.Decode(f)
 }

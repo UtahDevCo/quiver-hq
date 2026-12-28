@@ -22,8 +22,6 @@ const barRules = `
 - Capture the chord symbols above the bar and the lyric syllables under it.
 `
 
-const stringNumbers = "- The red numbers 1 to 6 in the margins are string numbers, added to the picture. Each one is level with its own TAB line. They are labels, never notes.\n"
-
 const oneBarOnly = "\nReturn one section with exactly one measure.\n"
 
 type BarQuestion struct {
@@ -84,7 +82,7 @@ func barInstructions(q BarQuestion) string {
 		time = model.TimeSignature{Numerator: 4, Denominator: 4}
 	}
 	fmt.Fprintf(&b, barRules, openStrings(q.Tuning.Strings), time.Numerator, time.Denominator)
-	if q.Bar.hasLines {
+	if q.Bar.left != (yBand{}) {
 		b.WriteString(stringNumbers)
 	}
 	if note := strings.TrimSpace(q.Note); note != "" {

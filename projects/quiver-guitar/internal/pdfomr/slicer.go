@@ -249,7 +249,7 @@ type yBand struct {
 // outDir as <prefix>_sys_NN.png, with 8px of padding. Pages without TAB split at blank gaps,
 // and a page without any staff gives no strips.
 func SlicePageIntoSystemStrips(pngPath string, outDir string, prefix string) ([]string, error) {
-	strips, err := slicePage(pngPath, outDir, prefix)
+	strips, err := slicePage(pngPath, outDir, prefix, false)
 	if err != nil {
 		return nil, err
 	}
@@ -263,7 +263,8 @@ func SlicePageIntoSystemStrips(pngPath string, outDir string, prefix string) ([]
 }
 
 type strip struct {
-	path string // empty when lost
+	path     string // empty when lost
+	numbered bool
 	system
 }
 
@@ -277,7 +278,8 @@ func findSystems(img image.Image, ink inkMap) []system {
 	return withLostMusic(ink, systems)
 }
 
-func slicePage(pngPath, outDir, prefix string) ([]strip, error) {
+// slicePage saves a picture of each line of music on a page, with its strings numbered if asked.
+func slicePage(pngPath, outDir, prefix string, number bool) ([]strip, error) {
 	f, err := os.Open(pngPath)
 	if err != nil {
 		return nil, fmt.Errorf("open png: %w", err)
@@ -296,7 +298,8 @@ func slicePage(pngPath, outDir, prefix string) ([]strip, error) {
 		return nil, errors.New("empty image")
 	}
 
-	systems := findSystems(img, newInkMap(img))
+	ink := newInkMap(img)
+	systems := findSystems(img, ink)
 	if len(systems) == 0 {
 		return nil, nil
 	}
@@ -328,6 +331,11 @@ func slicePage(pngPath, outDir, prefix string) ([]strip, error) {
 		srcRect := image.Rect(bounds.Min.X, bounds.Min.Y+top, bounds.Max.X, bounds.Min.Y+bottom)
 		draw.Draw(dst, dst.Bounds(), img, srcRect.Min, draw.Src)
 
+		numbered := false
+		if number && !sys.noTab {
+			dst, numbered = numberLine(dst, ink, sys.tab, top)
+		}
+
 		outPath := filepath.Join(outDir, fmt.Sprintf("%s_sys_%02d.png", prefix, idx+1))
 		outFile, err := os.Create(outPath)
 		if err != nil {
@@ -340,7 +348,7 @@ func slicePage(pngPath, outDir, prefix string) ([]strip, error) {
 		if err := outFile.Close(); err != nil {
 			return nil, err
 		}
-		strips = append(strips, strip{path: outPath, system: sys})
+		strips = append(strips, strip{path: outPath, numbered: numbered, system: sys})
 	}
 
 	return strips, nil

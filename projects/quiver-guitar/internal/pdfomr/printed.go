@@ -2,6 +2,7 @@ package pdfomr
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -42,7 +43,6 @@ type PrintedBar struct {
 
 	// The TAB's outer lines at each end of the bar, when they could be made out.
 	left, right yBand
-	hasLines    bool
 }
 
 type PrintedMusic struct {
@@ -109,7 +109,9 @@ func barsOnLine(ink inkMap, sys system, page, line int) []PrintedBar {
 	for i := range bars {
 		bars[i] = box
 		bars[i].Pos, bars[i].X0, bars[i].X1 = i, edges[i], edges[i+1]
-		bars[i].left, bars[i].right, bars[i].hasLines = tabLines(ink, sys.tab, edges[i], edges[i+1])
+		left, right := tabLines(ink, sys.tab, edges[i], edges[i+1])
+		// A scan hardly tilts over one bar, so either end will do for the other.
+		bars[i].left, bars[i].right = cmp.Or(left, right), cmp.Or(right, left)
 	}
 	return bars
 }
@@ -153,7 +155,7 @@ func cutOutBar(ctx context.Context, pdfPath string, bar PrintedBar, dir string) 
 	if err != nil {
 		return "", err
 	}
-	if bar.hasLines {
+	if bar.left != (yBand{}) {
 		inPicture := func(tab yBand) yBand {
 			return yBand{y0: (tab.y0 - top) * closeUp, y1: (tab.y1 - top) * closeUp}
 		}
