@@ -59,6 +59,11 @@ let
     };
   };
 
+  # Claude Code pinned ahead of nixpkgs. Bump with ./claude-code/update.sh, then rebuild.
+  claudeCode = pkgs.claude-code.override {
+    manifest = lib.importJSON ./claude-code/manifest.zst.json;
+  };
+
   # PWD-aware claude shim. aoe launches `claude` directly via tmux, bypassing
   # direnv/.envrc — so we route by working directory in the binary itself.
   # ~/.local/bin sits before /etc/profiles/... in PATH (see daemon env).
@@ -73,13 +78,7 @@ let
       "$HOME/dev/quiver-hq/projects/foundation-web-worktrees/"*) \
         export CLAUDE_CONFIG_DIR="$HOME/.claude-foundation" ;;
     esac
-    # Prefer the newest `claude update` build; nixpkgs is the fresh-machine fallback.
-    versions="''${XDG_DATA_HOME:-$HOME/.local/share}/claude/versions"
-    latest=$(${pkgs.coreutils}/bin/ls -v "$versions" 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1)
-    if [ -n "$latest" ] && [ -x "$versions/$latest" ]; then
-      exec "$versions/$latest" "$@"
-    fi
-    exec ${pkgs.claude-code}/bin/claude "$@"
+    exec ${claudeCode}/bin/claude "$@"
   '';
 in
 {
@@ -154,7 +153,7 @@ in
     }))
     google-cloud-sdk 
     gemini-cli
-    claude-code
+    claudeCode
     (if pkgs.stdenv.isLinux then codex else null)
     (inputs.codex-desktop.packages.${pkgs.stdenv.hostPlatform.system}.codex-desktop or null)
     (inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.antigravity-cli or null)
@@ -317,7 +316,9 @@ in
     };
 
     initContent = ''
-      # 0. Ensure basic system tools are in PATH immediately
+      # 0. Ensure Homebrew and basic system tools are in PATH immediately
+      # Run brew shellenv first so Nix, local shims (~/.local/bin), and repo bins keep priority.
+      [[ -x /opt/homebrew/bin/brew ]] && eval "$(/opt/homebrew/bin/brew shellenv)"
       export PATH="$HOME/.local/bin:$HOME/bin:$HOME/.nix-profile/bin:$PATH"
 
       # Prisma 7 on NixOS: point to nix-provided schema-engine so prisma generate

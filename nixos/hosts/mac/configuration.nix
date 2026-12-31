@@ -16,6 +16,13 @@
   # Enable Zsh system-wide (nix-darwin will manage shell shells)
   programs.zsh.enable = true;
 
+  # Include Homebrew binaries on PATH (after Nix profiles) so tools like
+  # 1Password CLI (`op`, signed cask for Touch ID integration) are found.
+  environment.systemPath = [
+    "/opt/homebrew/bin"
+    "/opt/homebrew/sbin"
+  ];
+
   # Define the user on macOS
   users.users.christopher = {
     name = "christopher";
