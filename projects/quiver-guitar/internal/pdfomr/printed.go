@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/jpeg"
 	"image/png"
 	"os"
 	"os/exec"
@@ -43,6 +44,7 @@ type PrintedBar struct {
 
 	// The TAB's outer lines at each end of the bar, when they could be made out.
 	left, right yBand
+	turned      upright // how the page was turned to stand straight
 }
 
 // musicEnds returns the columns between which the bar's numbers stand, clear of the barlines and of the
@@ -67,6 +69,7 @@ func FindPrintedBars(ctx context.Context, pdfPath string) (*PrintedMusic, error)
 		size    PrintedPage
 		ink     inkMap
 		systems []system
+		turned  upright
 		err     error
 	}
 	pages := make([]page, max(1, DetectPageCount(pdfPath)))
@@ -81,8 +84,8 @@ func FindPrintedBars(ctx context.Context, pdfPath string) (*PrintedMusic, error)
 				pages[i].err = err
 				return
 			}
-			ink := newInkMap(img)
-			pages[i] = page{size: PrintedPage{Width: ink.w, Height: ink.h}, ink: ink, systems: findSystems(img, ink)}
+			img, ink, turned := straightPage(img)
+			pages[i] = page{size: PrintedPage{Width: ink.w, Height: ink.h}, ink: ink, systems: findSystems(img, ink), turned: turned}
 		})
 	}
 	wg.Wait()
@@ -97,12 +100,15 @@ func FindPrintedBars(ctx context.Context, pdfPath string) (*PrintedMusic, error)
 		for _, sys := range p.systems {
 			line++
 			music.Bars = append(music.Bars, barsOnLine(p.ink, sys, i+1, line)...)
+			for b := len(music.Bars) - 1; b >= 0 && music.Bars[b].Line == line; b-- {
+				music.Bars[b].turned = p.turned
+			}
 		}
 	}
 	// Without any systems, each page was read as one line.
 	if line == 0 {
 		for i, p := range music.Pages {
-			music.Bars = append(music.Bars, PrintedBar{Page: i + 1, Line: i + 1, X1: p.Width, Y1: p.Height, Whole: true})
+			music.Bars = append(music.Bars, PrintedBar{Page: i + 1, Line: i + 1, X1: p.Width, Y1: p.Height, Whole: true, turned: pages[i].turned})
 		}
 	}
 	music.Bars = guessWholeLines(music.Bars)
@@ -178,9 +184,19 @@ func cutOutBar(ctx context.Context, pdfPath string, bar PrintedBar, dir string) 
 	if box.Empty() {
 		return "", errors.New("the bar is outside the page")
 	}
-	cut, err := renderPage(ctx, pdfPath, bar.Page, layoutDPI*closeUp, box)
+	from := box
+	if !bar.turned.level() {
+		from = bar.turned.sourceBox(box, closeUp)
+	}
+	if from.Empty() {
+		return "", errors.New("the bar is outside the page")
+	}
+	cut, err := renderPage(ctx, pdfPath, bar.Page, layoutDPI*closeUp, from)
 	if err != nil {
 		return "", err
+	}
+	if !bar.turned.level() {
+		cut = bar.turned.draw(cut, from.Min, box, closeUp)
 	}
 	if bar.left != (yBand{}) {
 		inPicture := func(tab yBand) yBand {
@@ -239,18 +255,17 @@ func readPPM(raw []byte) (*image.RGBA, error) {
 	return img, nil
 }
 
-// RenderPrintedPage returns one page as a JPEG, in the pixels that PrintedBar measures in. A PNG of a
-// scan takes seconds to compress.
+// RenderPrintedPage returns one page as a JPEG, turned straight, in the pixels that PrintedBar measures
+// in. A PNG of a scan takes seconds to compress.
 func RenderPrintedPage(ctx context.Context, pdfPath string, page int) ([]byte, error) {
-	bin, err := findBinary("/opt/homebrew/bin/pdftoppm", "pdftoppm")
+	img, err := renderPage(ctx, pdfPath, page, layoutDPI, image.Rectangle{})
 	if err != nil {
-		return nil, ErrPopplerUnavailable
+		return nil, err
 	}
-	n := strconv.Itoa(page)
-	cmd := exec.CommandContext(ctx, bin, "-jpeg", "-jpegopt", "quality=80", "-r", strconv.Itoa(layoutDPI), "-f", n, "-l", n, pdfPath)
-	picture, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("pdftoppm failed: %w", err)
+	img, _, _ = straightPage(img)
+	var picture bytes.Buffer
+	if err := jpeg.Encode(&picture, img, &jpeg.Options{Quality: 80}); err != nil {
+		return nil, err
 	}
-	return picture, nil
+	return picture.Bytes(), nil
 }

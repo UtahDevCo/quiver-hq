@@ -37,7 +37,9 @@ var wordInPDF = regexp.MustCompile(`<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="
 // exactPDFs were exported by Guitar Pro, which stores every fret number as text.
 var exactPDFs = []string{"ogden", "paranoid"}
 
-func testBars(t *testing.T) []testBar {
+// testBars finds every bar on the test pages. The positions in checked-numbers.json are from pages as
+// they were scanned.
+func testBars(t *testing.T, straight bool) []testBar {
 	files, _ := filepath.Glob(filepath.Join(privatePages(t), "pdf", "*.pdf"))
 	var bars []testBar
 	var mu sync.Mutex
@@ -71,6 +73,9 @@ func testBars(t *testing.T) []testBar {
 					}
 				}
 				ink := newInkMap(img)
+				if straight {
+					img, ink, _ = straightPage(img)
+				}
 				for i, sys := range findSystems(img, ink) {
 					for _, b := range barsOnLine(ink, sys, page, i+1) {
 						x0, x1 := b.musicEnds()
@@ -111,7 +116,7 @@ func checkedNumbers(t *testing.T) []checkedNumber {
 func labelledGlyphs(t *testing.T) map[string][]glyph {
 	checked := checkedNumbers(t)
 	known := map[string][]glyph{}
-	for _, b := range testBars(t) {
+	for _, b := range testBars(t, false) {
 		space := tabSpace(b.left, b.right)
 		var groups [][]piece
 		for _, p := range findPieces(b.ink, b.x0, b.x1, b.left, b.right) {

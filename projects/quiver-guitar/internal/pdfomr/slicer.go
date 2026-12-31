@@ -300,13 +300,14 @@ func slicePage(pngPath, outDir, prefix string, number bool) ([]strip, error) {
 		return nil, errors.New("empty image")
 	}
 
-	ink := newInkMap(img)
-	systems := findSystems(img, ink)
 	page, ok := img.(*image.RGBA)
 	if !ok {
 		page = image.NewRGBA(image.Rect(0, 0, w, h))
 		draw.Draw(page, page.Bounds(), img, bounds.Min, draw.Src)
 	}
+	page, ink, turned := straightPage(page)
+	bounds, w, h = page.Bounds(), ink.w, ink.h
+	systems := findSystems(page, ink)
 	if len(systems) == 0 {
 		return nil, nil
 	}
@@ -336,7 +337,7 @@ func slicePage(pngPath, outDir, prefix string, number bool) ([]strip, error) {
 		cropH := bottom - top
 		dst := image.NewRGBA(image.Rect(0, 0, w, cropH))
 		srcRect := image.Rect(bounds.Min.X, bounds.Min.Y+top, bounds.Max.X, bounds.Min.Y+bottom)
-		draw.Draw(dst, dst.Bounds(), img, srcRect.Min, draw.Src)
+		draw.Draw(dst, dst.Bounds(), page, srcRect.Min, draw.Src)
 
 		numbered := false
 		var bars []PrintedBar
@@ -344,6 +345,9 @@ func slicePage(pngPath, outDir, prefix string, number bool) ([]strip, error) {
 		if number && !sys.noTab {
 			dst, numbered = numberLine(dst, ink, sys.tab, top)
 			bars = barsOnLine(ink, sys, 0, 0)
+			for i := range bars {
+				bars[i].turned = turned
+			}
 			printed = readLine(page, ink, bars)
 		}
 

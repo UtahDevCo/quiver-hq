@@ -85,7 +85,8 @@ func notesInBar(ctx context.Context, pdfPath string, bar PrintedBar) []column {
 	if err != nil {
 		return nil
 	}
-	if printed := readLine(page, newInkMap(page), []PrintedBar{bar}); len(printed) == 1 {
+	page, ink, _ := straightPage(page)
+	if printed := readLine(page, ink, []PrintedBar{bar}); len(printed) == 1 {
 		return printed[0]
 	}
 	return nil
