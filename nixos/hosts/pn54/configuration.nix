@@ -16,6 +16,8 @@
     # Caddy reverse proxy for serving websites to Tailscale network.
     ../../caddy.nix
     ./fizzy.nix
+    ./monica.nix
+    ./monica-companion.nix
 
   ];
 
