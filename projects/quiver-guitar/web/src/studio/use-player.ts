@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { compileSongToAlphaTex, type GuitarTuning, type SongAST } from '@music-core';
 import { barCount } from '@/lib/song-shape.ts';
-import { ScoreEngine, type BeatRef, type ScoreProfile } from './score-engine.ts';
+import type { BeatRef, ScoreEngine, ScoreProfile } from './score-engine.ts';
 
 export interface LoopRange {
   from: number;
@@ -58,12 +58,15 @@ export function usePlayer(input: PlayerInput) {
     let live = true;
     let created: ScoreEngine | null = null;
     // Text is measured once, so the font has to be there first.
-    void Promise.all([
+    const fonts = Promise.allSettled([
       document.fonts.load('400 15px "Archivo Variable"'),
       document.fonts.load('700 21px "Archivo Variable"'),
-    ]).finally(() => {
+    ]);
+    // The engine is most of the app's size, and the song list and singalongs open without it.
+    const start = async () => {
+      const [{ ScoreEngine: Engine }] = await Promise.all([import('./score-engine.ts'), fonts]);
       if (!live) return;
-      created = new ScoreEngine(host, {
+      created = new Engine(host, {
         onReady: () => setReady(true),
         onPlaying: setPlaying,
         onBeat: setAt,
@@ -73,7 +76,8 @@ export function usePlayer(input: PlayerInput) {
       engineRef.current = created;
       created.seek(startRef.current);
       setEngine(created);
-    });
+    };
+    start().catch((err: unknown) => console.error('The score player didn’t load.', err));
     return () => {
       live = false;
       created?.destroy();
