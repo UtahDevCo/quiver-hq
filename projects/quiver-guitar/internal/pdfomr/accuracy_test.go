@@ -1,0 +1,264 @@
+package pdfomr
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/quiver-hq/quiver-guitar/internal/model"
+)
+
+// lineOfMusic is one printed line of a test PDF, as the AI read it.
+type lineOfMusic struct {
+	PDF   string
+	Page  int
+	Line  int // counted from 1 on its page
+	Time  int // which reading this is
+	Bars  [][]model.Beat
+	First int // the bar number printed on the line
+	Cost  float64
+	Err   string `json:",omitempty"`
+}
+
+func (l lineOfMusic) id() string { return fmt.Sprint(l.PDF, "/", l.Page, "/", l.Line, "/", l.Time) }
+
+// TestReadLines pays an AI to read the private test pages the way the app does, and keeps what it
+// says for TestAccuracy. It only runs when asked:
+//
+//	OMR_READ=beatles-020,paranoid:2 go test ./internal/pdfomr -run TestReadLines
+func TestReadLines(t *testing.T) {
+	want := os.Getenv("OMR_READ")
+	if want == "" {
+		t.Skip("costs money")
+	}
+	dir := privatePages(t)
+	name := cmpOr(os.Getenv("OMR_NAME"), "baseline")
+	modelName := cmpOr(os.Getenv("OMR_MODEL"), DefaultModelForProvider("gemini"))
+	thinking := cmpOr(os.Getenv("OMR_THINKING"), "low")
+	type job struct {
+		lineOfMusic
+		strip strip
+		of    int
+	}
+	// A run that was cut short is carried on, so nothing is paid for twice.
+	file := filepath.Join(dir, "reads", name+".json")
+	var reads []lineOfMusic
+	if raw, err := os.ReadFile(file); err == nil {
+		if err := json.Unmarshal(raw, &reads); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reads = slices.DeleteFunc(reads, func(r lineOfMusic) bool { return r.Err != "" })
+	have := map[string]bool{}
+	for _, r := range reads {
+		have[r.id()] = true
+	}
+	kept := len(reads)
+
+	var jobs []job
+	tmp := t.TempDir()
+	for _, set := range strings.Split(want, ",") {
+		pdf, times, _ := strings.Cut(set, ":")
+		repeats := 1
+		if times != "" {
+			repeats, _ = strconv.Atoi(times)
+		}
+		path := filepath.Join(dir, "pdf", pdf+".pdf")
+		for page := 1; page <= DetectPageCount(path); page++ {
+			out := filepath.Join(tmp, pdf, strconv.Itoa(page))
+			pngs, err := RenderPagesToPNGAtDPI(path, page, page, layoutDPI, out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			strips, err := slicePage(pngs[0], out, "line", true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, s := range strips {
+				for r := range repeats {
+					read := lineOfMusic{PDF: pdf, Page: page, Line: i + 1, Time: r}
+					if !s.lost && !have[read.id()] {
+						jobs = append(jobs, job{read, s, len(strips)})
+					}
+				}
+			}
+		}
+	}
+	reads = append(reads, make([]lineOfMusic, len(jobs))...)
+	client := &http.Client{}
+	turns := make(chan struct{}, 24)
+	var wg sync.WaitGroup
+	for i, j := range jobs {
+		wg.Go(func() {
+			turns <- struct{}{}
+			defer func() { <-turns }()
+			if os.Getenv("OMR_NOHINT") != "" {
+				j.strip.printed = nil
+			}
+			ask := buildOMRStripPrompt(model.SongbookTOCEntry{}, j.Page, j.Page, j.Line, j.of, true, j.strip.noTab, j.strip.numbered, j.strip.printed)
+			try := func() (*geminiOMRPayload, geminiBatchUsage, error) {
+				ctx, cancel := context.WithTimeout(context.Background(), patienceForLine)
+				defer cancel()
+				return askVision(ctx, client, "gemini", os.Getenv("GEMINI_API_KEY"), modelName, j.strip.path, ask, thinking)
+			}
+			got, used, err := try()
+			if err != nil {
+				got, used, err = try()
+			}
+			i += kept
+			reads[i] = j.lineOfMusic
+			reads[i].Cost = EstimateProviderCostUSD("gemini", modelName, used.InputTokens, used.OutputTokens)
+			if err != nil {
+				reads[i].Err = err.Error()
+				return
+			}
+			reads[i].First = int(got.FirstBar)
+			sections, _ := stitchAndNormalizeSections(got.Sections, model.StandardTunings["e-standard"].Strings)
+			for _, s := range sections {
+				for _, m := range s.Measures {
+					reads[i].Bars = append(reads[i].Bars, m.Beats)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	spent, failed := 0.0, 0
+	for _, r := range reads[kept:] {
+		spent += r.Cost
+		if r.Err != "" {
+			failed++
+			t.Logf("%s page %d line %d: %s", r.PDF, r.Page, r.Line, r.Err)
+		}
+	}
+	raw, err := json.Marshal(reads)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%d kept, %d lines read, %d failed, $%.2f, in %s", kept, len(jobs), failed, spent, file)
+}
+
+// privatePages holds scans of copyrighted books, so it stays out of the repo.
+func privatePages(t *testing.T) string {
+	dir, err := filepath.Abs("../../data/private/omr-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Skip("no private test pages here")
+	}
+	return dir
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// TestAccuracy scores a run of TestReadLines against the numbers printed on the page.
+func TestAccuracy(t *testing.T) {
+	name := cmpOr(os.Getenv("OMR_NAME"), "baseline")
+	raw, err := os.ReadFile(filepath.Join(privatePages(t), "reads", name+".json"))
+	if err != nil {
+		t.Skip(err)
+	}
+	var reads []lineOfMusic
+	if err := json.Unmarshal(raw, &reads); err != nil {
+		t.Fatal(err)
+	}
+	type place struct {
+		pdf             string
+		page, line, bar int
+	}
+	printed := map[place][]column{}
+	onLine := map[place]int{}
+	exact := map[string][2]int{}
+	for _, b := range testBars(t) {
+		at := place{b.pdf, b.page, b.line, b.pos}
+		numbers := readNumbers(b.img, b.ink, b.x0, b.x1, b.left, b.right)
+		printed[at] = printedColumns(numbers, tabSpace(b.left, b.right))
+		at.bar = 0
+		onLine[at]++
+		if len(b.words) == 0 {
+			continue
+		}
+		for _, n := range numbers {
+			tally := exact[b.pdf]
+			tally[1]++
+			for _, w := range b.words {
+				if w.x >= float64(n.box.Min.X-2) && w.x <= float64(n.box.Max.X+2) && w.y >= float64(n.box.Min.Y-3) && w.y <= float64(n.box.Max.Y+3) && w.text == n.text {
+					tally[0]++
+					break
+				}
+			}
+			exact[b.pdf] = tally
+		}
+	}
+	t.Logf("our own reading against the exact files, right of read: %v", exact)
+	type score struct {
+		lines, wrongCount, bars, right int
+		cost                           float64
+	}
+	scores := map[string]*score{}
+	for _, r := range reads {
+		if r.Err != "" {
+			continue
+		}
+		s := scores[r.PDF]
+		if s == nil {
+			s = &score{}
+			scores[r.PDF] = s
+		}
+		at := place{r.PDF, r.Page, r.Line, 0}
+		s.lines++
+		s.cost += r.Cost
+		s.bars += onLine[at]
+		if len(r.Bars) != onLine[at] {
+			s.wrongCount++
+			t.Logf("  %s page %d line %d: %d bars read, %d printed", r.PDF, r.Page, r.Line, len(r.Bars), onLine[at])
+			continue
+		}
+		for i, beats := range r.Bars {
+			at.bar = i
+			if sameNotes(readColumns(beats), printed[at]) {
+				s.right++
+			} else if os.Getenv("OMR_SHOW") != "" {
+				t.Logf("  %s page %d line %d bar %d reading %d\n    read    %v\n    printed %v", r.PDF, r.Page, r.Line, i+1, r.Time, readColumns(beats), printed[at])
+			}
+		}
+	}
+	var all score
+	for _, pdf := range slices.Sorted(maps.Keys(scores)) {
+		s := scores[pdf]
+		t.Logf("%-12s %3d of %3d bars have the printed notes, %d of %d lines with the wrong number of bars, $%.4f a line", pdf, s.right, s.bars, s.wrongCount, s.lines, s.cost/float64(s.lines))
+		all.right, all.bars, all.cost, all.lines = all.right+s.right, all.bars+s.bars, all.cost+s.cost, all.lines+s.lines
+	}
+	t.Logf("%s: %d of %d bars (%.1f%%), $%.4f a line", name, all.right, all.bars, 100*float64(all.right)/float64(all.bars), all.cost/float64(all.lines))
+}
+
+func (n chordNote) String() string {
+	return strings.Repeat("(", min(1, len(n.fret)*b2i(n.optional))) + fmt.Sprintf("%d/%s", n.str, cmpOr(n.fret, "?"))
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}

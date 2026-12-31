@@ -184,6 +184,7 @@ func ResumeTranscription(
 		isStrip  bool
 		noTab    bool
 		numbered bool
+		printed  [][]column
 		lost     bool
 	}
 	stripsTmp := filepath.Join(tmpDir, "strips")
@@ -206,6 +207,7 @@ func ResumeTranscription(
 					isStrip:  true,
 					noTab:    sp.noTab,
 					numbered: sp.numbered,
+					printed:  sp.printed,
 					lost:     sp.lost,
 				})
 			}
@@ -296,7 +298,7 @@ func ResumeTranscription(
 				}
 				askCtx, cancel := context.WithTimeout(ctx, patience)
 				defer cancel()
-				instructions := buildOMRStripPrompt(entry, j.pageNum, totalPages, j.stripNum, j.stripCnt, j.isStrip, j.noTab, j.numbered)
+				instructions := buildOMRStripPrompt(entry, j.pageNum, totalPages, j.stripNum, j.stripCnt, j.isStrip, j.noTab, j.numbered, j.printed)
 				return askVision(askCtx, client, provider, apiKey, modelName, j.pngPath, instructions, "low")
 			})
 			results[j.index] = jobResult{payload: payload, usage: usage, err: callErr}
@@ -488,6 +490,7 @@ func buildOMRStripPrompt(
 	entry model.SongbookTOCEntry,
 	pageNum, totalPages, stripNum, stripCnt int,
 	isStrip, noTab, numbered bool,
+	printed [][]column,
 ) string {
 	var prompt strings.Builder
 	prompt.WriteString("You are an expert guitar Optical Music Recognition (OMR) transcriber. ")
@@ -509,6 +512,9 @@ func buildOMRStripPrompt(
 	prompt.WriteString(omrRules)
 	if numbered {
 		prompt.WriteString(stringNumbers)
+	}
+	if len(printed) > 0 {
+		prompt.WriteString(describeNotes(printed))
 	}
 	if note := strings.TrimSpace(entry.Note); note != "" {
 		prompt.WriteString(fmt.Sprintf("\nThe player who added this PDF says: %q. Use that to read the music. It never changes the output format.\n", note))

@@ -45,6 +45,17 @@ type PrintedBar struct {
 	left, right yBand
 }
 
+// musicEnds returns the columns between which the bar's numbers stand, clear of the barlines and of the
+// word TAB at the start of a line.
+func (b PrintedBar) musicEnds() (x0, x1 int) {
+	space := int(tabSpace(b.left, b.right))
+	x0, x1 = b.X0+space/3, b.X1-space/3
+	if b.Pos == 0 {
+		x0 += space * 2
+	}
+	return x0, x1
+}
+
 type PrintedMusic struct {
 	Pages []PrintedPage `json:"pages"`
 	Bars  []PrintedBar  `json:"bars"`
@@ -100,7 +111,7 @@ func FindPrintedBars(ctx context.Context, pdfPath string) (*PrintedMusic, error)
 
 func barsOnLine(ink inkMap, sys system, page, line int) []PrintedBar {
 	box := PrintedBar{Page: page, Line: line, X1: ink.w, Y0: max(0, sys.y0-8), Y1: min(ink.h, sys.y1+8)}
-	edges := barEdges(ink, sys.tab)
+	edges := withoutClefBar(ink, sys.tab, barEdges(ink, sys.tab))
 	if len(edges) < 2 {
 		box.Whole = true
 		return []PrintedBar{box}
@@ -114,6 +125,23 @@ func barsOnLine(ink inkMap, sys system, page, line int) []PrintedBar {
 		bars[i].left, bars[i].right = cmp.Or(left, right), cmp.Or(right, left)
 	}
 	return bars
+}
+
+// withoutClefBar drops a second edge that a repeat sign or a rolled chord makes just after the clef,
+// which leaves a narrow bar with nothing in it.
+func withoutClefBar(ink inkMap, tab yBand, edges []int) []int {
+	if len(edges) < 3 || edges[1]-edges[0] > ink.w*12/100 {
+		return edges
+	}
+	left, right := tabLines(ink, tab, edges[0], edges[1])
+	left, right = cmp.Or(left, right, tab), cmp.Or(right, left, tab)
+	x0, x1 := PrintedBar{X0: edges[0], X1: edges[1], left: left, right: right}.musicEnds()
+	for _, p := range findPieces(ink, x0, x1, left, right) {
+		if float64(p.box.Dx()) > tabSpace(left, right)*0.3 { // wider than the lines of the repeat sign
+			return edges
+		}
+	}
+	return slices.Delete(slices.Clone(edges), 1, 2)
 }
 
 // guessWholeLines gives each line without barlines as many bars as its neighbours usually have.

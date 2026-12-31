@@ -7,8 +7,18 @@ import (
 	"strings"
 )
 
+// Number is a fret number on the TAB.
+type Number struct {
+	Line, String int // counted from 1
+	X            float64
+	Text         string
+}
+
 // PDF draws one page. Each number is a line of music, a staff over its TAB, with that many bars.
-func PDF(barsPerLine ...int) []byte {
+func PDF(barsPerLine ...int) []byte { return PDFWithNumbers(nil, barsPerLine...) }
+
+// PDFWithNumbers is PDF with fret numbers on the TAB. The page is 612 wide, with music from 50 to 560.
+func PDFWithNumbers(numbers []Number, barsPerLine ...int) []byte {
 	const left, right = 50, 560
 	var ink strings.Builder
 	stroke := func(x0, y0, x1, y1 float64) { fmt.Fprintf(&ink, "%.1f %.1f m %.1f %.1f l S\n", x0, y0, x1, y1) }
@@ -28,10 +38,15 @@ func PDF(barsPerLine ...int) []byte {
 			stroke(x, top-tabTop, x, top-tabTop-5*tabGap)
 		}
 	}
+	for _, n := range numbers {
+		wide := 4.5 * float64(len(n.Text))
+		y := 740 - float64(n.Line-1)*150 - 50 - float64(n.String-1)*7
+		fmt.Fprintf(&ink, "1 g %.1f %.1f %.1f 7 re f 0 g BT /F 8 Tf %.1f %.1f Td (%s) Tj ET\n", n.X-wide/2-0.5, y-3.5, wide+1, n.X-wide/2, y-2.9, n.Text)
+	}
 	objects := []string{
 		"<< /Type /Catalog /Pages 2 0 R >>",
 		"<< /Type /Pages /Kids [ 3 0 R ] /Count 1 >>",
-		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Contents 4 0 R >>",
 		fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", ink.Len(), ink.String()),
 	}
 	var pdf bytes.Buffer

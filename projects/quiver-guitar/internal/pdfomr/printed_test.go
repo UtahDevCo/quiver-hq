@@ -163,8 +163,8 @@ func TestLinesSentToTheAIHaveTheirStringsNumbered(t *testing.T) {
 			}
 		}
 	}
-	plain := buildOMRStripPrompt(model.SongbookTOCEntry{}, 1, 1, 1, 1, true, false, false)
-	numbered := buildOMRStripPrompt(model.SongbookTOCEntry{}, 1, 1, 1, 1, true, false, true)
+	plain := buildOMRStripPrompt(model.SongbookTOCEntry{}, 1, 1, 1, 1, true, false, false, nil)
+	numbered := buildOMRStripPrompt(model.SongbookTOCEntry{}, 1, 1, 1, 1, true, false, true, nil)
 	if strings.Contains(plain, stringNumbers) || !strings.Contains(numbered, stringNumbers) {
 		t.Error("the numbers are explained only when they're there")
 	}

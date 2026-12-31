@@ -67,6 +67,8 @@ func tabSystems(m inkMap) (bands []system, hasStaff bool) {
 		}
 	}
 
+	tabs, tops = withSungStaves(m, tabs, tops)
+
 	minGap := m.h / 40
 	bands = make([]system, len(tabs))
 	for i := range tabs {
@@ -118,6 +120,40 @@ func withLoneStaves(m inkMap, tabs, staves []staff) []staff {
 	}
 	slices.SortFunc(all, func(a, b staff) int { return a.y0 - b.y0 })
 	return all
+}
+
+// withSungStaves joins a singer's staff to the guitar's staff beneath it. A line down the left edge
+// ties the two together, where a staff that lost its TAB to damage stands alone.
+func withSungStaves(m inkMap, tabs []staff, tops []int) ([]staff, []int) {
+	var keep []staff
+	var keepTops []int
+	joined := -1
+	for i, t := range tabs {
+		if t.noTab && i+1 < len(tabs) && !tabs[i+1].noTab && tiedAtLeft(m, t.y0, tops[i+1]) {
+			if joined < 0 {
+				joined = t.y0
+			}
+			continue
+		}
+		top := tops[i]
+		if joined >= 0 {
+			top, joined = joined, -1
+		}
+		keep, keepTops = append(keep, t), append(keepTops, top)
+	}
+	return keep, keepTops
+}
+
+func tiedAtLeft(m inkMap, y0, y1 int) bool {
+	if y1 <= y0 {
+		return false
+	}
+	for x := 1; x < m.w/5; x++ {
+		if longestRun(m, x, y0, y1)*100 >= (y1-y0)*97 {
+			return true
+		}
+	}
+	return false
 }
 
 func nextBlank(m inkMap, y, blank int) int {

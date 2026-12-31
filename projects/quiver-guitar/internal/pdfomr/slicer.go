@@ -265,6 +265,7 @@ func SlicePageIntoSystemStrips(pngPath string, outDir string, prefix string) ([]
 type strip struct {
 	path     string // empty when lost
 	numbered bool
+	printed  [][]column // the notes on its TAB, bar by bar, when they could be read
 	system
 }
 
@@ -300,6 +301,11 @@ func slicePage(pngPath, outDir, prefix string, number bool) ([]strip, error) {
 
 	ink := newInkMap(img)
 	systems := findSystems(img, ink)
+	page, ok := img.(*image.RGBA)
+	if !ok {
+		page = image.NewRGBA(image.Rect(0, 0, w, h))
+		draw.Draw(page, page.Bounds(), img, bounds.Min, draw.Src)
+	}
 	if len(systems) == 0 {
 		return nil, nil
 	}
@@ -332,8 +338,10 @@ func slicePage(pngPath, outDir, prefix string, number bool) ([]strip, error) {
 		draw.Draw(dst, dst.Bounds(), img, srcRect.Min, draw.Src)
 
 		numbered := false
+		var printed [][]column
 		if number && !sys.noTab {
 			dst, numbered = numberLine(dst, ink, sys.tab, top)
+			printed = readLine(page, ink, sys)
 		}
 
 		outPath := filepath.Join(outDir, fmt.Sprintf("%s_sys_%02d.png", prefix, idx+1))
@@ -348,7 +356,7 @@ func slicePage(pngPath, outDir, prefix string, number bool) ([]strip, error) {
 		if err := outFile.Close(); err != nil {
 			return nil, err
 		}
-		strips = append(strips, strip{path: outPath, numbered: numbered, system: sys})
+		strips = append(strips, strip{path: outPath, numbered: numbered, printed: printed, system: sys})
 	}
 
 	return strips, nil
