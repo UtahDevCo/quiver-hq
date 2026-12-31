@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/quiver-hq/quiver-guitar/internal/model"
 )
@@ -26,7 +27,8 @@ type lineOfMusic struct {
 	Bars  [][]model.Beat
 	First int // the bar number printed on the line
 	Cost  float64
-	Err   string `json:",omitempty"`
+	Took  float64 // seconds, for the try that worked
+	Err   string  `json:",omitempty"`
 }
 
 func (l lineOfMusic) id() string { return fmt.Sprint(l.PDF, "/", l.Page, "/", l.Line, "/", l.Time) }
@@ -95,6 +97,18 @@ func TestReadLines(t *testing.T) {
 		}
 	}
 	reads = append(reads, make([]lineOfMusic, len(jobs))...)
+	// Each line is kept as it comes, because a run can be stopped after it was paid for.
+	var lock sync.Mutex
+	save := func() {
+		done := slices.DeleteFunc(slices.Clone(reads), func(r lineOfMusic) bool { return r.PDF == "" })
+		raw, err := json.Marshal(done)
+		if err == nil {
+			err = os.WriteFile(file, raw, 0o600)
+		}
+		if err != nil {
+			t.Error(err)
+		}
+	}
 	client := &http.Client{}
 	turns := make(chan struct{}, 24)
 	var wg sync.WaitGroup
@@ -107,17 +121,22 @@ func TestReadLines(t *testing.T) {
 			}
 			ask := buildOMRStripPrompt(model.SongbookTOCEntry{}, j.Page, j.Page, j.Line, j.of, true, j.strip.noTab, j.strip.numbered, j.strip.printed)
 			try := func() (*geminiOMRPayload, geminiBatchUsage, error) {
-				ctx, cancel := context.WithTimeout(context.Background(), patienceForLine)
+				ctx, cancel := context.WithTimeout(context.Background(), testPatience)
 				defer cancel()
-				return askVision(ctx, client, "gemini", os.Getenv("GEMINI_API_KEY"), modelName, j.strip.path, ask, thinking)
+				return askVision(ctx, client, "gemini", os.Getenv("GEMINI_API_KEY"), modelName, j.strip.path, ask, effort{thinking: thinking, flex: os.Getenv("OMR_FLEX") != ""})
 			}
+			began := time.Now()
 			got, used, err := try()
 			if err != nil {
+				began = time.Now()
 				got, used, err = try()
 			}
+			took := time.Since(began).Seconds()
 			i += kept
+			lock.Lock()
+			defer func() { save(); lock.Unlock() }()
 			reads[i] = j.lineOfMusic
-			reads[i].Cost = EstimateProviderCostUSD("gemini", modelName, used.InputTokens, used.OutputTokens)
+			reads[i].Cost, reads[i].Took = used.CostUSD, took
 			if err != nil {
 				reads[i].Err = err.Error()
 				return
@@ -140,18 +159,10 @@ func TestReadLines(t *testing.T) {
 			t.Logf("%s page %d line %d: %s", r.PDF, r.Page, r.Line, r.Err)
 		}
 	}
-	raw, err := json.Marshal(reads)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	t.Logf("%d kept, %d lines read, %d failed, $%.2f, in %s", kept, len(jobs), failed, spent, file)
 }
+
+const testPatience = 100 * time.Second
 
 // privatePages holds scans of copyrighted books, so it stays out of the repo.
 func privatePages(t *testing.T) string {
@@ -170,6 +181,80 @@ func cmpOr(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// TestWholeSongs reads the private test pages through the whole pipeline, second looks and all, and keeps
+// the result where TestAccuracy and TestRhythm find it. OMR_SONGS lists the PDFs.
+func TestWholeSongs(t *testing.T) {
+	want := os.Getenv("OMR_SONGS")
+	if want == "" {
+		t.Skip("costs money")
+	}
+	dir := privatePages(t)
+	name := cmpOr(os.Getenv("OMR_NAME"), "songs")
+	modelName := cmpOr(os.Getenv("OMR_MODEL"), DefaultModelForProvider("gemini"))
+	lineThinking = cmpOr(os.Getenv("OMR_THINKING"), lineThinking)
+	var lock sync.Mutex
+	var wg sync.WaitGroup
+	turns := make(chan struct{}, 2) // about as busy as the app gets
+	var reads []lineOfMusic
+	spent, marked := 0.0, 0
+	for _, set := range strings.Split(want, ",") {
+		pdf, times, _ := strings.Cut(set, ":")
+		repeats := max(1, func() int { n, _ := strconv.Atoi(times); return n }())
+		for again := range repeats {
+			wg.Go(func() {
+				turns <- struct{}{}
+				defer func() { <-turns }()
+				path := filepath.Join(dir, "pdf", pdf+".pdf")
+				music, err := FindPrintedBars(context.Background(), path)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				page, first := map[int]int{}, map[int]int{}
+				for _, b := range music.Bars {
+					page[b.Line] = b.Page
+					if first[b.Page] == 0 {
+						first[b.Page] = b.Line
+					}
+				}
+				began := time.Now()
+				song, err := TranscribePDFWithProvider(context.Background(), "gemini", os.Getenv("GEMINI_API_KEY"), modelName, path, model.SongbookTOCEntry{})
+				if err != nil {
+					t.Errorf("%s: %v", pdf, err)
+					return
+				}
+				lines := map[int][][]model.Beat{}
+				lock.Lock()
+				defer lock.Unlock()
+				for _, s := range song.Sections {
+					for _, m := range s.Measures {
+						lines[m.Line] = append(lines[m.Line], m.Beats)
+						if m.Check != "" {
+							marked++
+							t.Logf("marked %q: %s line %d bar %d", m.Check, pdf, m.Line, len(lines[m.Line]))
+						}
+					}
+				}
+				t.Logf("%s took %.0fs, $%.4f for %d lines", pdf, time.Since(began).Seconds(), song.TranscriptionUsage.EstimatedCostUSD, len(lines))
+				spent += song.TranscriptionUsage.EstimatedCostUSD
+				for line, bars := range lines {
+					p := page[line]
+					reads = append(reads, lineOfMusic{PDF: pdf, Page: p, Line: line - first[p] + 1, Time: again, Bars: bars, Cost: song.TranscriptionUsage.EstimatedCostUSD / float64(len(lines))})
+				}
+				raw, err := json.Marshal(reads)
+				if err == nil {
+					err = os.WriteFile(filepath.Join(dir, "reads", name+".json"), raw, 0o600)
+				}
+				if err != nil {
+					t.Error(err)
+				}
+			})
+		}
+	}
+	wg.Wait()
+	t.Logf("%d lines, $%.2f, %d bars marked", len(reads), spent, marked)
 }
 
 // TestAccuracy scores a run of TestReadLines against the numbers printed on the page.
@@ -365,6 +450,9 @@ func TestRhythm(t *testing.T) {
 	}
 	bars, notes, timed := 0, 0, 0
 	for _, r := range reads {
+		if r.Err != "" {
+			continue
+		}
 		for _, k := range known {
 			if r.PDF != k.PDF || r.Line != k.Line {
 				continue

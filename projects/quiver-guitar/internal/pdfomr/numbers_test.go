@@ -29,7 +29,7 @@ func TestNotesAreReadFromTheTAB(t *testing.T) {
 	if len(systems) != 1 {
 		t.Fatalf("%d lines of music", len(systems))
 	}
-	got := describeNotes(readLine(img, ink, systems[0]))
+	got := describeNotes(readLine(img, ink, barsOnLine(ink, systems[0], 0, 0)))
 	want := "Bar 1: 1/0 3/2 6/3 | 3/12 | 4/7\nBar 2: 2/5\n"
 	if !strings.HasSuffix(got, want) {
 		t.Errorf("got %q, want it to end %q", got, want)

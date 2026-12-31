@@ -45,6 +45,12 @@ func IsModelNotIncluded(err error) bool {
 	return errors.As(err, &e) && e.status == http.StatusTooManyRequests && noQuota.MatchString(e.body)
 }
 
+// IsSpendingCap reports whether Google is holding requests back to stay under the project's own monthly cap.
+func IsSpendingCap(err error) bool {
+	var e *apiError
+	return errors.As(err, &e) && e.status == http.StatusTooManyRequests && strings.Contains(e.body, "spending cap")
+}
+
 // FreeDailyAllowance is how many requests a day a free key gets, when the refusal says.
 func FreeDailyAllowance(err error) (int, bool) {
 	var e *apiError
@@ -78,9 +84,7 @@ func askUntilRead(ctx context.Context, line *queue, onWait func(until time.Time)
 		}
 		payload, usage, err := ask()
 		line.leave()
-		spent.InputTokens += usage.InputTokens
-		spent.OutputTokens += usage.OutputTokens
-		spent.TotalTokens += usage.TotalTokens
+		spent.add(usage)
 		if err == nil || ctx.Err() != nil {
 			return payload, spent, err
 		}

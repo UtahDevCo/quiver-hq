@@ -91,6 +91,7 @@ type Beat struct {
 const (
 	CheckGuessed = "guessed" // worked out from the notation and chords, because the TAB is damaged
 	CheckMissing = "missing" // nothing could be read, so the bar is empty
+	CheckNotes   = "notes"   // the notes read are not the ones printed
 	CheckCount   = "count"   // the printed bar numbers disagree with how many bars were read
 )
 

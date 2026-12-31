@@ -21,7 +21,7 @@ const (
 	settingOpenAIModel    = "openai_model"
 
 	defaultProvider    = "gemini"
-	defaultGeminiModel = "gemini-4-hydrogen"
+	defaultGeminiModel = "gemini-helium"
 	defaultClaudeModel = "claude-sonnet-4-6"
 	defaultOpenAIModel = "gpt-4.1"
 
@@ -78,7 +78,7 @@ func normalizeGeminiModel(raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	switch trimmed {
 	case "gemini-2.5-flash":
-		return "gemini-4-hydrogen"
+		return defaultGeminiModel
 	case "gemini-2.5-pro":
 		return "gemini-4-neon"
 	default:

@@ -33,7 +33,7 @@ func DefaultModelForProvider(provider string) string {
 	case "openai":
 		return "gpt-4.1"
 	default:
-		return "gemini-4-hydrogen"
+		return "gemini-helium"
 	}
 }
 
@@ -72,6 +72,8 @@ func EstimateProviderCostUSD(provider, modelName string, inputTokens, outputToke
 	cost := (float64(inputTokens)/1_000_000.0)*inPerM + (float64(outputTokens)/1_000_000.0)*outPerM
 	return float64(int(cost*1_000_000+0.5)) / 1_000_000.0
 }
+
+var lineThinking = "low"
 
 // A line takes about ten seconds. A page whose systems sit too close to split goes up whole, and
 // that can take a few minutes.
@@ -184,6 +186,7 @@ func ResumeTranscription(
 		isStrip  bool
 		noTab    bool
 		numbered bool
+		bars     []PrintedBar
 		printed  [][]column
 		lost     bool
 	}
@@ -198,6 +201,9 @@ func ResumeTranscription(
 		sliced, sliceErr := slicePage(pagePNG, stripsTmp, prefix, true)
 		if sliceErr == nil && len(sliced) > 0 {
 			for sIdx, sp := range sliced {
+				for i := range sp.bars {
+					sp.bars[i].Page = pageNum
+				}
 				jobs = append(jobs, omrJob{
 					index:    len(jobs),
 					pageNum:  pageNum,
@@ -207,6 +213,7 @@ func ResumeTranscription(
 					isStrip:  true,
 					noTab:    sp.noTab,
 					numbered: sp.numbered,
+					bars:     sp.bars,
 					printed:  sp.printed,
 					lost:     sp.lost,
 				})
@@ -242,7 +249,7 @@ func ResumeTranscription(
 			TotalPages:      totalPages,
 			Percent:         min(95, 15+done*80/max(1, totalStrips)),
 			TokensSoFar:     used.TotalTokens,
-			CostSoFarUSD:    EstimateProviderCostUSD(provider, modelName, used.InputTokens, used.OutputTokens),
+			CostSoFarUSD:    used.CostUSD,
 			Lines:           lines,
 		}
 		if strings.Contains(lines, string(linePaused)) {
@@ -271,6 +278,7 @@ func ResumeTranscription(
 	asking, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	line := newQueue(8)
+	flex := newFlexTier(provider, modelName)
 	var wg sync.WaitGroup
 
 	for _, job := range jobs {
@@ -296,10 +304,10 @@ func ResumeTranscription(
 				if j.isStrip {
 					patience = patienceForLine
 				}
-				askCtx, cancel := context.WithTimeout(ctx, patience)
-				defer cancel()
 				instructions := buildOMRStripPrompt(entry, j.pageNum, totalPages, j.stripNum, j.stripCnt, j.isStrip, j.noTab, j.numbered, j.printed)
-				return askVision(askCtx, client, provider, apiKey, modelName, j.pngPath, instructions, "low")
+				return flex.ask(ctx, lineThinking, patience, func(ctx context.Context, how effort) (*geminiOMRPayload, geminiBatchUsage, error) {
+					return askVision(ctx, client, provider, apiKey, modelName, j.pngPath, instructions, how)
+				})
 			})
 			results[j.index] = jobResult{payload: payload, usage: usage, err: callErr}
 			state := byte(lineRead)
@@ -318,6 +326,24 @@ func ResumeTranscription(
 		}(job)
 	}
 	wg.Wait()
+
+	if context.Cause(asking) == nil {
+		checks := make([]lineCheck, len(jobs))
+		for i, j := range jobs {
+			checks[i] = lineCheck{read: stripRead{payload: results[i].payload}.bars(), bars: j.bars, printed: j.printed}
+		}
+		rereadDoubtful(asking, checks, func(ctx context.Context, bar PrintedBar, printed []column, usual float64) *geminiOMRMeasure {
+			again, usage := readCloseUp(ctx, line, flex, pdfPath, stripsTmp, BarQuestion{Bar: bar, Time: timeOf(usual), printed: printed},
+				func(ctx context.Context, picture, instructions string, how effort) (*geminiOMRPayload, geminiBatchUsage, error) {
+					return askVision(ctx, client, provider, apiKey, modelName, picture, instructions, how)
+				})
+			progress.charge(usage)
+			return again
+		})
+	}
+	if flex.offered {
+		log.Printf("transcription: the half-price tier missed %d of %d requests", flex.missed.Load(), flex.asked.Load())
+	}
 	used := progress.spent()
 
 	report(OMRProgress{
@@ -328,14 +354,11 @@ func ResumeTranscription(
 		TotalPages:      totalPages,
 		Percent:         97,
 		TokensSoFar:     used.TotalTokens,
-		CostSoFarUSD:    EstimateProviderCostUSD(provider, modelName, used.InputTokens, used.OutputTokens),
+		CostSoFarUSD:    used.CostUSD,
 	})
 
 	var rawSections []geminiOMRSection
 	metaAdopted := false
-	totalInTok := 0
-	totalOutTok := 0
-	totalTok := 0
 
 	spent := &model.TranscriptionUsage{
 		Model:            modelName,
@@ -343,7 +366,7 @@ func ResumeTranscription(
 		InputTokens:      used.InputTokens,
 		OutputTokens:     used.OutputTokens,
 		TotalTokens:      used.TotalTokens,
-		EstimatedCostUSD: EstimateProviderCostUSD(provider, modelName, used.InputTokens, used.OutputTokens),
+		EstimatedCostUSD: used.CostUSD,
 	}
 
 	reads := make([]stripRead, len(results))
@@ -374,9 +397,6 @@ func ResumeTranscription(
 	}
 
 	for i, res := range results {
-		totalInTok += res.usage.InputTokens
-		totalOutTok += res.usage.OutputTokens
-		totalTok += res.usage.TotalTokens
 		batchPayload := reads[i].payload
 		if batchPayload == nil {
 			continue
@@ -445,16 +465,13 @@ func ResumeTranscription(
 		artist = "Unknown Artist"
 	}
 
-	if totalTok == 0 {
-		totalTok = totalInTok + totalOutTok
-	}
 	usage := &model.TranscriptionUsage{
 		Model:            modelName,
 		PagesProcessed:   len(pngPaths),
-		InputTokens:      totalInTok,
-		OutputTokens:     totalOutTok,
-		TotalTokens:      totalTok,
-		EstimatedCostUSD: EstimateProviderCostUSD(provider, modelName, totalInTok, totalOutTok),
+		InputTokens:      used.InputTokens,
+		OutputTokens:     used.OutputTokens,
+		TotalTokens:      used.TotalTokens,
+		EstimatedCostUSD: used.CostUSD,
 		TranscribedAt:    time.Now().UTC().Format(time.RFC3339),
 	}
 
@@ -474,15 +491,15 @@ func ResumeTranscription(
 }
 
 // askVision sends one picture of music. Instructions leave out the answer's format, which differs
-// by provider. Only Gemini uses thinking.
-func askVision(ctx context.Context, client *http.Client, provider, apiKey, modelName, pngPath, instructions, thinking string) (*geminiOMRPayload, geminiBatchUsage, error) {
+// by provider. Only Gemini uses effort.
+func askVision(ctx context.Context, client *http.Client, provider, apiKey, modelName, pngPath, instructions string, how effort) (*geminiOMRPayload, geminiBatchUsage, error) {
 	switch provider {
 	case "claude":
 		return askClaude(ctx, client, apiKey, modelName, pngPath, instructions)
 	case "openai":
 		return askOpenAI(ctx, client, apiKey, modelName, pngPath, instructions)
 	default:
-		return askGemini(ctx, client, apiKey, modelName, pngPath, instructions, thinking)
+		return askGemini(ctx, client, apiKey, modelName, pngPath, instructions, how)
 	}
 }
 
@@ -530,6 +547,7 @@ Rules:
 - String numbering: 1 = high E (top line of TAB), 2 = B, 3 = G, 4 = D, 5 = A, 6 = low E (bottom line of TAB).
 - CRITICAL — NEVER SKIP MEASURES: Count every vertical barline across the system and output EVERY measure in exact left-to-right order (typically 2–5 measures per system). Never skip measures containing slurs, pull-offs, hammer-ons, ties, harmonics, or repeat signs!
 - CRITICAL — RHYTHMIC INTEGRITY: Every measure's beat durations MUST sum cleanly to 1 full bar of the time signature (e.g., 4 quarter-note beats in 4/4 or cut time). Include rests (empty "notes": []) where printed so barlines never drift!
+- Repeat-bar signs: a slash with a dot on each side means play the bar before again, and two slashes across a barline mean play the two bars before again. Write those bars out in full, note for note, never as rests.
 - Fret numbers: integers 0..24 (0 = open string). For dead/muted percussive "X" hits on TAB, output fret: 0 with "technique": "x".
 - Guitar techniques: capture guitar-specific markings on each note using the optional "technique" field:
   - "h" = hammer-on (slur from lower fret to higher fret, put "h" on the starting note)
@@ -693,6 +711,7 @@ func askClaude(ctx context.Context, client *http.Client, apiKey, modelName, pngP
 		InputTokens:  inTok,
 		OutputTokens: outTok,
 		TotalTokens:  inTok + outTok,
+		CostUSD:      EstimateProviderCostUSD("claude", modelName, inTok, outTok),
 	}
 
 	out, err := parseOMRJSONText(rawText)
@@ -791,6 +810,7 @@ func askOpenAI(ctx context.Context, client *http.Client, apiKey, modelName, pngP
 		InputTokens:  inTok,
 		OutputTokens: outTok,
 		TotalTokens:  totTok,
+		CostUSD:      EstimateProviderCostUSD("openai", modelName, inTok, outTok),
 	}
 
 	out, err := parseOMRJSONText(envelope.Choices[0].Message.Content)

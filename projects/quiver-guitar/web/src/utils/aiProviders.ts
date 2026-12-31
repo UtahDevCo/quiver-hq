@@ -17,7 +17,7 @@ export interface AIModelOption {
 }
 
 export const DEFAULT_AI_PROVIDER: AIProvider = 'gemini';
-export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_GEMINI_MODEL = 'gemini-helium';
 export const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-4-6';
 export const DEFAULT_OPENAI_MODEL = 'gpt-4.1';
 
@@ -51,9 +51,15 @@ export const AI_PROVIDERS: AIProviderMeta[] = [
 export const AI_MODELS: AIModelOption[] = [
   // Google Gemini
   {
+    id: 'gemini-helium',
+    provider: 'gemini',
+    label: 'Gemini Helium (Default · Recommended)',
+    shortLabel: 'Gemini Helium',
+  },
+  {
     id: 'gemini-4-hydrogen',
     provider: 'gemini',
-    label: 'Gemini 4 Hydrogen (Default · Fast & Accurate)',
+    label: 'Gemini 4 Hydrogen',
     shortLabel: 'Gemini 4 Hydrogen',
   },
   {
@@ -130,6 +136,7 @@ export function getModelMeta(modelId?: string | null): AIModelOption {
   if (exact) return exact;
 
   // Fallback heuristics
+  if (normalized.includes('hydrogen')) return AI_MODELS.find((m) => m.id === 'gemini-4-hydrogen')!;
   if (normalized.includes('carbon')) return AI_MODELS.find((m) => m.id === 'gemini-4-carbon')!;
   if (normalized.includes('argon')) return AI_MODELS.find((m) => m.id === 'gemini-4-argon')!;
   if (normalized.includes('neon')) return AI_MODELS.find((m) => m.id === 'gemini-4-neon')!;

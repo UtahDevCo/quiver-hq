@@ -265,6 +265,7 @@ func SlicePageIntoSystemStrips(pngPath string, outDir string, prefix string) ([]
 type strip struct {
 	path     string // empty when lost
 	numbered bool
+	bars     []PrintedBar
 	printed  [][]column // the notes on its TAB, bar by bar, when they could be read
 	system
 }
@@ -338,10 +339,12 @@ func slicePage(pngPath, outDir, prefix string, number bool) ([]strip, error) {
 		draw.Draw(dst, dst.Bounds(), img, srcRect.Min, draw.Src)
 
 		numbered := false
+		var bars []PrintedBar
 		var printed [][]column
 		if number && !sys.noTab {
 			dst, numbered = numberLine(dst, ink, sys.tab, top)
-			printed = readLine(page, ink, sys)
+			bars = barsOnLine(ink, sys, 0, 0)
+			printed = readLine(page, ink, bars)
 		}
 
 		outPath := filepath.Join(outDir, fmt.Sprintf("%s_sys_%02d.png", prefix, idx+1))
@@ -356,7 +359,7 @@ func slicePage(pngPath, outDir, prefix string, number bool) ([]strip, error) {
 		if err := outFile.Close(); err != nil {
 			return nil, err
 		}
-		strips = append(strips, strip{path: outPath, numbered: numbered, printed: printed, system: sys})
+		strips = append(strips, strip{path: outPath, numbered: numbered, bars: bars, printed: printed, system: sys})
 	}
 
 	return strips, nil

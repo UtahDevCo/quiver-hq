@@ -84,14 +84,19 @@ func (b *board) set(i int, state byte, used geminiBatchUsage, retryAt time.Time)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.lines[i] = state
-	b.usage.InputTokens += used.InputTokens
-	b.usage.OutputTokens += used.OutputTokens
-	b.usage.TotalTokens += used.TotalTokens
+	b.usage.add(used)
 	if !retryAt.IsZero() {
 		b.retryAt = retryAt
 	}
 	// Reported under the lock, so an older state never lands on top of a newer one.
 	b.report(string(b.lines), b.usage, b.retryAt)
+}
+
+// charge adds what was spent on something other than a whole line.
+func (b *board) charge(used geminiBatchUsage) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.usage.add(used)
 }
 
 func (b *board) spent() geminiBatchUsage {

@@ -24,6 +24,21 @@ type geminiBatchUsage struct {
 	InputTokens  int
 	OutputTokens int
 	TotalTokens  int
+	CostUSD      float64
+}
+
+func (u *geminiBatchUsage) add(more geminiBatchUsage) {
+	u.InputTokens += more.InputTokens
+	u.OutputTokens += more.OutputTokens
+	u.TotalTokens += more.TotalTokens
+	u.CostUSD += more.CostUSD
+}
+
+// effort is how a picture is read.
+type effort struct {
+	thinking string
+	// flex asks for Gemini's half-price tier, which can keep a request waiting or turn it away.
+	flex bool
 }
 
 // EstimateGeminiCostUSD computes the estimated USD cost for a Gemini API call
@@ -32,8 +47,8 @@ func EstimateGeminiCostUSD(modelName string, inputTokens, outputTokens int) floa
 	return geminiCostAt(time.Now(), modelName, inputTokens, outputTokens)
 }
 
-// Google has announced that Gemini 3.8 Flash doubles in price on this date.
-var flash38PriceRise = time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
+// Google has announced that Gemini 3.6 Flash and 3.8 Flash double in price on this date.
+var flashPriceRise = time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
 
 func geminiCostAt(at time.Time, modelName string, inputTokens, outputTokens int) float64 {
 	lower := strings.ToLower(strings.TrimSpace(modelName))
@@ -47,9 +62,13 @@ func geminiCostAt(at time.Time, modelName string, inputTokens, outputTokens int)
 		inPerM, outPerM = 1.50, 7.50
 	case strings.Contains(lower, "3.8-flash") || strings.Contains(lower, "3.7-flash") || strings.Contains(lower, "3.6-flash"):
 		inPerM, outPerM = 0.75, 3.75
-		if strings.Contains(lower, "3.8-flash") && !at.Before(flash38PriceRise) {
+		if !strings.Contains(lower, "3.7-flash") && !at.Before(flashPriceRise) {
 			inPerM, outPerM = 1.50, 7.50
 		}
+	case strings.Contains(lower, "3.5-flash-lite"):
+		inPerM, outPerM = 0.30, 2.50
+	case strings.Contains(lower, "3.1-flash-lite"):
+		inPerM, outPerM = 0.25, 1.50
 	case strings.Contains(lower, "flash-lite"):
 		inPerM, outPerM = 0.10, 0.40
 	default:
@@ -197,7 +216,7 @@ func TranscribePDFWithGeminiWithProgress(
 	return TranscribePDFWithProviderWithProgress(ctx, "gemini", apiKey, modelName, pdfPath, entry, onProgress)
 }
 
-func askGemini(ctx context.Context, client *http.Client, apiKey, modelName, pngPath, instructions, thinking string) (*geminiOMRPayload, geminiBatchUsage, error) {
+func askGemini(ctx context.Context, client *http.Client, apiKey, modelName, pngPath, instructions string, how effort) (*geminiOMRPayload, geminiBatchUsage, error) {
 	promptText := instructions + compactFormat
 
 	raw, err := os.ReadFile(pngPath)
@@ -221,8 +240,11 @@ func askGemini(ctx context.Context, client *http.Client, apiKey, modelName, pngP
 			"schema":    compactResponseSchema(),
 		},
 		"generation_config": map[string]any{
-			"thinking_level": thinking,
+			"thinking_level": how.thinking,
 		},
+	}
+	if how.flex {
+		reqBody["service_tier"] = "flex"
 	}
 	payloadBytes, err := json.Marshal(reqBody)
 	if err != nil {
@@ -262,7 +284,8 @@ func askGemini(ctx context.Context, client *http.Client, apiKey, modelName, pngP
 				Text string `json:"text"`
 			} `json:"content"`
 		} `json:"steps"`
-		Usage struct {
+		ServiceTier string `json:"service_tier"`
+		Usage       struct {
 			TotalInputTokens   int `json:"total_input_tokens"`
 			TotalOutputTokens  int `json:"total_output_tokens"`
 			TotalThoughtTokens int `json:"total_thought_tokens"`
@@ -295,6 +318,10 @@ func askGemini(ctx context.Context, client *http.Client, apiKey, modelName, pngP
 		InputTokens:  inTok,
 		OutputTokens: outTok,
 		TotalTokens:  totTok,
+		CostUSD:      EstimateGeminiCostUSD(modelName, inTok, outTok),
+	}
+	if envelope.ServiceTier == "flex" {
+		usage.CostUSD /= 2
 	}
 
 	out, err := parseCompactOMR(rawText)

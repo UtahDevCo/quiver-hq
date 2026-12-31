@@ -30,8 +30,8 @@ func TestPageEstimateFollowsRecordedUsage(t *testing.T) {
 }
 
 func TestFlashPriceRisesInJanuary(t *testing.T) {
-	before := geminiCostAt(flash38PriceRise.Add(-time.Second), "gemini-3.8-flash", 1_000_000, 1_000_000)
-	after := geminiCostAt(flash38PriceRise, "gemini-3.8-flash", 1_000_000, 1_000_000)
+	before := geminiCostAt(flashPriceRise.Add(-time.Second), "gemini-3.8-flash", 1_000_000, 1_000_000)
+	after := geminiCostAt(flashPriceRise, "gemini-3.8-flash", 1_000_000, 1_000_000)
 	if before != 4.5 || after != 9 {
 		t.Fatalf("before %v, after %v", before, after)
 	}

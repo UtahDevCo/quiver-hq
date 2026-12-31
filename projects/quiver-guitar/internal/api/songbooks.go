@@ -842,6 +842,8 @@ func transcriptionProblem(err error) string {
 			return fmt.Sprintf("Your key is on Google’s free plan, which allows %d requests a day for this model. Each line of music takes one. Carry on after midnight Pacific time, choose another model, or use a key with billing.", n)
 		}
 		return "Your AI key has used up today’s limit. It resets at midnight Pacific time, so try again after that."
+	case pdfomr.IsSpendingCap(err):
+		return "Google is holding this key back because its project is close to the monthly spending cap. Raise the cap in Google AI Studio, then carry on. The lines already read are kept."
 	case strings.Contains(text, "api status 429"):
 		return "Your AI key has hit its limit. Wait a while, or choose another provider in Account."
 	case strings.Contains(text, "api status 5"):

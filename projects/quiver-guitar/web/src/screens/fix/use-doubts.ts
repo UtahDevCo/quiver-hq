@@ -13,6 +13,7 @@ const PROBLEMS: Record<string, string> = {
 const DOUBTS: Record<NonNullable<Measure['check']>, string> = {
   guessed: 'The tab is hard to read here, so we worked this bar out from what we could see.',
   missing: 'We couldn’t read this part of the page, so the bar is empty.',
+  notes: 'The notes we read here don’t match the numbers printed on the tab.',
   count: 'The printed bar numbers don’t match how many bars we read on this line.',
 };
 

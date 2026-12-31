@@ -1020,7 +1020,7 @@ func TestSettingsEndpointsAndTranscribeGuard(t *testing.T) {
 	var st settingsStatusResponse
 	_ = json.NewDecoder(resp.Body).Decode(&st)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || st.HasGeminiAPIKey || st.KeySource != "none" || st.GeminiModel != "gemini-4-hydrogen" {
+	if resp.StatusCode != http.StatusOK || st.HasGeminiAPIKey || st.KeySource != "none" || st.GeminiModel != "gemini-helium" {
 		t.Fatalf("unexpected default settings: status=%d body=%+v", resp.StatusCode, st)
 	}
 

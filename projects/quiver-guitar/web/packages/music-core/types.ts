@@ -69,7 +69,7 @@ export interface MeasureLyric {
 export interface Measure {
   index: number;
   /** Why a transcribed bar needs comparing with the printed page. */
-  check?: 'guessed' | 'missing' | 'count';
+  check?: 'guessed' | 'missing' | 'notes' | 'count';
   /** The printed line it was transcribed from, counted from 1. */
   line?: number;
   chord?: string;
