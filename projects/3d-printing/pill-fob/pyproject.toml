@@ -1,0 +1,19 @@
+[project]
+name = "pill-fob-cad"
+version = "0.1.0"
+description = "Screw-top keychain pill container"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "cadquery>=2.6,<3",
+]
+
+[project.scripts]
+pill-fob-build = "pill_fob.build:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pill_fob"]
