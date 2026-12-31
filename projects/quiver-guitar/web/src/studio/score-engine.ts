@@ -114,16 +114,19 @@ export class ScoreEngine {
   private heard = { tick: 0, time: 0 };
   private hideNumbers = false;
   private playedFrom = 0;
+  private silenced = false;
 
   constructor(host: HTMLElement, private readonly events: EngineEvents) {
     prepareEnvironment();
     this.api = new alphaTab.AlphaTabApi(host, buildSettings());
     this.api.playerReady.on(() => {
+      this.applyMute();
       this.applyRange();
       this.restorePosition();
       events.onReady();
     });
     this.api.midiLoaded.on(() => {
+      this.applyMute();
       this.applyRange();
       this.restorePosition();
     });
@@ -168,6 +171,12 @@ export class ScoreEngine {
 
   setMetronome(on: boolean): void {
     this.api.metronomeVolume = on ? 0.8 : 0;
+  }
+
+  /** Silences the notes. The metronome still sounds. */
+  setGuitar(on: boolean): void {
+    this.silenced = !on;
+    this.applyMute();
   }
 
   setCountIn(on: boolean): void {
@@ -273,6 +282,11 @@ export class ScoreEngine {
     this.playedFrom = this.lastTick;
     this.heard = { tick: this.lastTick, time: performance.now() };
     this.api.tickPosition = beat.absolutePlaybackStart;
+  }
+
+  private applyMute(): void {
+    const tracks = this.api.score?.tracks;
+    if (tracks) this.api.changeTrackMute(tracks, this.silenced);
   }
 
   private applyRange(): void {

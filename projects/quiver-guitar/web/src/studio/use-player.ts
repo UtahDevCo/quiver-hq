@@ -40,6 +40,7 @@ export function usePlayer(input: PlayerInput) {
   const [speed, setSpeedRatio] = useState(1);
   const [loop, setLoopRange] = useState<LoopRange | null>(null);
   const [metronome, setMetronome] = useState(false);
+  const [guitar, setGuitar] = useState(true);
   const [speedUp, setSpeedUp] = useState(false);
   const [tempoScale, setTempoScale] = useState(1);
   const startRef = useRef(start);
@@ -101,6 +102,7 @@ export function usePlayer(input: PlayerInput) {
   }, [engine, tex, profile, barsPerRow, hideNumbers]);
   useEffect(() => engine?.setSpeed(speed * tempoScale), [engine, speed, tempoScale]);
   useEffect(() => engine?.setMetronome(metronome), [engine, metronome]);
+  useEffect(() => engine?.setGuitar(guitar), [engine, guitar]);
   useEffect(() => engine?.setLoop(loop, speedUp), [engine, loop, speedUp]);
 
   useEffect(() => {
@@ -158,6 +160,7 @@ export function usePlayer(input: PlayerInput) {
     setLoop,
     metronome,
     setMetronome,
+    setGuitar,
     speedUp,
     toggleSpeedUp,
     seek,

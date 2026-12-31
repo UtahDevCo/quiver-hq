@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SongAST } from '@music-core';
-import { flattenBeats, hasWords, lyricLines, shapeFor, songChords, sungBarCount } from '@/lib/song-shape.ts';
-import { pretty } from '@/lib/music-text.ts';
+import { flattenBeats, hasWords, lyricLines, shapeFor, songChords } from '@/lib/song-shape.ts';
+import { capitalize, capoLabel, pretty } from '@/lib/music-text.ts';
 import { navigate, songPath } from '@/lib/router.ts';
 import { useStored } from '@/lib/storage.ts';
 import { useSession } from '@/state/session.tsx';
@@ -11,40 +11,8 @@ import { screenPath } from '@/studio/tools.ts';
 import { ChordDiagram } from '@/ui/chord-diagram.tsx';
 import { Link } from '@/ui/link.tsx';
 import { Message } from '@/ui/message.tsx';
-
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
-const MAX_CAPO = 11;
-
-/** Moves through the bars at the song's own tempo, so the words keep up with someone strumming along. */
-function useBarClock(song: SongAST, speed: number) {
-  const [bar, setBar] = useState(0);
-  const [running, setRunning] = useState(false);
-  const total = sungBarCount(song);
-  const { numerator, denominator } = song.timeSignature;
-  const barMs = ((60000 / song.tempo) * numerator * 4) / denominator / speed;
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => setBar((b) => Math.min(total - 1, b + 1)), barMs);
-    return () => clearInterval(timer);
-  }, [running, barMs, total]);
-  useEffect(() => {
-    if (running && bar >= total - 1) setRunning(false);
-  }, [running, bar, total]);
-  useEffect(() => {
-    if (!running || !('wakeLock' in navigator)) return;
-    let lock: WakeLockSentinel | undefined;
-    let live = true;
-    navigator.wakeLock
-      .request('screen')
-      .then((l) => (live ? (lock = l) : void l.release()))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-      void lock?.release();
-    };
-  }, [running]);
-  return { bar, setBar, running, setRunning, atEnd: bar >= total - 1 };
-}
+import { CampfireDock } from './campfire/campfire-dock.tsx';
+import { useCampfirePlayer } from './campfire/use-campfire-player.ts';
 
 interface CampfireScreenProps {
   song: SongAST;
@@ -55,27 +23,26 @@ interface CampfireScreenProps {
 
 export function CampfireScreen({ song, token, singalong }: CampfireScreenProps) {
   const { tuning, signedIn } = useSession();
-  const [capo, setCapo] = useCapo(song);
+  const [ownCapo] = useCapo(song);
+  const capo = singalong ? song.capo : ownCapo;
   const [shapesOn, setShapesOn] = useStored('campfire-shapes', true);
   const [speed, setSpeed] = useStored('campfire-speed', 1);
-  const clock = useBarClock(song, speed);
+  // A singalong has many phones around one fire, so those start silent.
+  const [guitar, setGuitar] = useStored(singalong ? 'singalong-guitar' : 'campfire-guitar', !singalong);
+  const [metronome, setMetronome] = useStored(singalong ? 'singalong-metronome' : 'campfire-metronome', false);
+  const player = useCampfirePlayer({ song, tuning, capo, speed, guitar, metronome });
   const lines = useMemo(() => lyricLines(song), [song]);
   const shapes = useMemo(() => {
     const beats = flattenBeats(song);
     return songChords(song).map((chord) => ({ chord, frets: shapeFor(song, beats.find((b) => b.chord === chord)!, tuning)?.frets }));
   }, [song, tuning]);
-  const current = lines.findLastIndex((l) => l.start <= clock.bar);
+  const current = lines.findLastIndex((l) => l.start <= player.bar);
   const active = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     active.current?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
   }, [current]);
 
-  const speedIndex = SPEEDS.indexOf(speed);
-  const press = () => {
-    if (!clock.running && clock.atEnd) clock.setBar(0);
-    clock.setRunning(!clock.running);
-  };
   const canAdd = signedIn && !token && !singalong;
   const back = singalong?.home ?? screenPath(song.id, token);
   const backLabel = singalong ? 'All songs' : 'Full score';
@@ -83,6 +50,7 @@ export function CampfireScreen({ song, token, singalong }: CampfireScreenProps) 
     <div data-print-flow className="flex h-dvh flex-col text-[18px] font-semibold">
       <header data-chrome className="flex min-h-18 shrink-0 items-center gap-7 bg-red px-8 text-white max-sm:gap-4 max-sm:px-[18px]">
         <h1 className="type-title min-w-0 truncate text-[32px] max-sm:text-[24px]">{song.title}</h1>
+        {capo > 0 && <span className="shrink-0 max-sm:hidden">{capitalize(capoLabel(capo))}</span>}
         {shapes.length > 0 && (
           <button type="button" aria-expanded={shapesOn} onClick={() => setShapesOn(!shapesOn)} className="ml-auto min-h-18 shrink-0 font-bold max-sm:text-base">
             {shapesOn ? 'Hide shapes' : 'Show shapes'}
@@ -99,17 +67,24 @@ export function CampfireScreen({ song, token, singalong }: CampfireScreenProps) 
       {shapesOn && shapes.length > 0 && (
         <section
           aria-label="Chord shapes"
-          className="grid max-h-[32%] shrink-0 print:max-h-none print:overflow-visible print:px-4 grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-4 overflow-y-auto bg-blue px-8 py-[18px] max-sm:grid-cols-[repeat(auto-fill,minmax(104px,1fr))] max-sm:gap-2 max-sm:px-[18px]"
+          className="grid max-h-[32%] shrink-0 print:max-h-none print:overflow-visible print:px-4 grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-x-3 gap-y-4 overflow-y-auto bg-blue px-8 py-[18px] max-sm:grid-cols-[repeat(auto-fill,minmax(92px,1fr))] max-sm:gap-2 max-sm:px-[18px]"
         >
           {shapes.map((s) => (
-            <div key={s.chord} className="flex items-center gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-1">
-              <b className="min-w-13 text-[34px] leading-none font-black max-sm:text-[24px]">{pretty(s.chord)}</b>
-              {s.frets && <ChordDiagram frets={s.frets} accent size={96} label={s.chord} />}
+            <div key={s.chord} className="flex flex-col items-center justify-end gap-1.5">
+              <b className="max-w-full text-center text-[21px] leading-none font-black [overflow-wrap:anywhere] max-sm:text-[18px]">
+                {pretty(s.chord).split(/(?=\()/).map((part, i) => (
+                  <span key={i} className="inline-block max-w-full">
+                    {part}
+                  </span>
+                ))}
+              </b>
+              {s.frets && <ChordDiagram frets={s.frets} accent size={92} label={s.chord} />}
             </div>
           ))}
         </section>
       )}
       <main data-print-flow className="min-h-0 flex-1 overflow-y-auto py-5">
+        {capo > 0 && <p className="hidden px-[18px] pb-3 font-bold max-sm:block print:block print:px-0">{capitalize(capoLabel(capo))}</p>}
         {hasWords(song) ? (
           lines.map((line, i) => (
             <button
@@ -117,7 +92,7 @@ export function CampfireScreen({ song, token, singalong }: CampfireScreenProps) 
               ref={i === current ? active : undefined}
               type="button"
               aria-current={i === current || undefined}
-              onClick={() => clock.setBar(line.start)}
+              onClick={() => player.seek(line.start)}
               className={`flex w-full flex-wrap px-8 pt-3.5 pb-[18px] break-inside-avoid text-left max-sm:px-[18px] print:px-0 ${i === current ? 'bg-navy text-white print:bg-white print:text-navy' : ''}`}
             >
               <LyricBits
@@ -149,49 +124,20 @@ export function CampfireScreen({ song, token, singalong }: CampfireScreenProps) 
           </Link>
         )}
       </main>
-      <footer data-chrome className="flex min-h-dock-touch shrink-0 items-stretch bg-navy text-white">
-        <button type="button" onClick={press} className="min-w-28 flex-1 bg-red text-[32px] font-black [font-stretch:112%] max-sm:text-[24px]">
-          {clock.running ? 'Pause' : 'Play'}
-        </button>
-        <Stepper
-          label="Scroll"
-          value={`${speed}×`}
-          down={{ label: 'Slower', off: speedIndex <= 0, run: () => setSpeed(SPEEDS[speedIndex - 1]) }}
-          up={{ label: 'Faster', off: speedIndex >= SPEEDS.length - 1, run: () => setSpeed(SPEEDS[speedIndex + 1]) }}
-        />
-        <div className="max-sm:hidden sm:flex">
-          <Stepper
-            label="Capo"
-            value={capo === 0 ? 'None' : String(capo)}
-            down={{ label: 'Capo down a fret', off: capo <= 0, run: () => setCapo(capo - 1) }}
-            up={{ label: 'Capo up a fret', off: capo >= MAX_CAPO, run: () => setCapo(capo + 1) }}
-          />
+      <CampfireDock
+        player={player}
+        speed={speed}
+        onSpeed={setSpeed}
+        guitar={guitar}
+        onGuitar={setGuitar}
+        metronome={metronome}
+        onMetronome={setMetronome}
+      />
+      {player.hostRef && (
+        <div data-chrome aria-hidden className="pointer-events-none invisible absolute inset-x-0 top-0 h-0 overflow-hidden">
+          <div ref={player.hostRef} />
         </div>
-      </footer>
-    </div>
-  );
-}
-
-interface Step {
-  label: string;
-  off: boolean;
-  run: () => void;
-}
-
-function Stepper({ label, value, down, up }: { label: string; value: string; down: Step; up: Step }) {
-  const button = (step: Step, sign: string) => (
-    <button type="button" aria-label={step.label} disabled={step.off} onClick={step.run} className="w-20 bg-navy-raised text-[34px] font-bold">
-      {sign}
-    </button>
-  );
-  return (
-    <div role="group" aria-label={label} className="flex border-l-8 border-navy">
-      {button(down, '−')}
-      <span aria-live="polite" className="flex w-[100px] flex-col items-center justify-center leading-tight max-sm:w-[76px]">
-        <b className="text-[26px] font-black">{value}</b>
-        {label}
-      </span>
-      {button(up, '+')}
+      )}
     </div>
   );
 }

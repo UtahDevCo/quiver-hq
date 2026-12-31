@@ -205,6 +205,11 @@ function sungBeats(song: SongAST): Array<{ verse: number; beats: FlatBeat[] }> {
 
 const barsIn = (beats: FlatBeat[]) => (beats.length === 0 ? 0 : beats.at(-1)!.bar - beats[0].bar + 1);
 
+/** The bars each verse is sung over. */
+export function sungBarRanges(song: SongAST): Array<{ from: number; to: number }> {
+  return sungBeats(song).flatMap(({ beats }) => (beats.length === 0 ? [] : [{ from: beats[0].bar, to: beats.at(-1)!.bar }]));
+}
+
 /** How many bars it takes to sing every verse. */
 export function sungBarCount(song: SongAST): number {
   return sungBeats(song).reduce((n, v) => n + barsIn(v.beats), 0);
