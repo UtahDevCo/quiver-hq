@@ -12,10 +12,12 @@ const (
 
 	notDigit = '~' // a slur's tip, an arrowhead and the like
 
-	// How different from every known character one can look and still be trusted. Closer than this, none
-	// of the digits in a book left out of the learning was misread.
-	doubtful = 0.2
-	furthest = 0.32 // beyond this it is taken for a mark, such as the tip of a slur
+	// How different from every known character one can look and still be trusted. Past closeMatch it
+	// must also beat the next best digit by clearlyBest: a 9 in a new book can pass for a 0.
+	closeMatch  = 0.15
+	doubtful    = 0.2
+	clearlyBest = 0.06
+	furthest    = 0.32 // beyond this it is taken for a mark, such as the tip of a slur
 )
 
 // Characters from printed TAB, each packed by glyph.pack. TestLearnDigits writes it.
@@ -24,7 +26,8 @@ const (
 var packedDigits []byte
 
 var knownDigits = sync.OnceValue(func() []glyph {
-	known := make([]glyph, len(packedDigits)/packedSize)
+	n := len(packedDigits) / packedSize
+	known := make([]glyph, n)
 	for i := range known {
 		known[i].unpack(packedDigits[i*packedSize:])
 	}
@@ -80,22 +83,30 @@ func (g *glyph) apart(o *glyph) float64 {
 	return math.Sqrt(float64(sum)/float64(len(g.Ink)))/255 + math.Abs(shape)*0.25
 }
 
-func readGlyph(img *image.RGBA, box image.Rectangle) (char byte, apart float64) {
+func readGlyph(img *image.RGBA, box image.Rectangle) (char byte, apart float64, sure bool) {
 	if !box.In(image.Rect(0, 0, img.Rect.Dx(), img.Rect.Dy())) {
-		return notDigit, 1
+		return notDigit, 1, false
 	}
 	g := glyphAt(img, box)
 	return g.nearest(knownDigits())
 }
 
-func (g *glyph) nearest(known []glyph) (char byte, apart float64) {
+func (g *glyph) nearest(known []glyph) (char byte, apart float64, sure bool) {
 	char, apart = notDigit, math.Inf(1)
+	next := math.Inf(1) // the closest of any other character
 	for i := range known {
-		if d := g.apart(&known[i]); d < apart {
-			char, apart = known[i].Char, d
+		d, c := g.apart(&known[i]), known[i].Char
+		switch {
+		case d < apart:
+			if c != char {
+				next = apart
+			}
+			char, apart = c, d
+		case c != char && d < next:
+			next = d
 		}
 	}
-	return char, apart
+	return char, apart, apart <= closeMatch || apart <= doubtful && next-apart >= clearlyBest
 }
 
 // A packed glyph is its character, its shape in 64ths, and four bits of ink for each cell.

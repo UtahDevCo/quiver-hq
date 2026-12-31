@@ -202,7 +202,7 @@ func TestLearnDigits(t *testing.T) {
 		for _, g := range seen[book] {
 			total++
 			// Another copy of a character that's already known teaches nothing.
-			if char, apart := g.nearest(keep); char != g.Char || apart > 0.09 {
+			if char, apart, _ := g.nearest(keep); char != g.Char || apart > 0.09 {
 				keep = append(keep, g)
 			}
 		}
@@ -230,13 +230,13 @@ func TestUnseenBook(t *testing.T) {
 		}
 		sure, sureWrong, unsure, junk := 0, 0, 0, 0
 		for _, g := range seen[book] {
-			char, apart := g.nearest(known)
+			char, _, certain := g.nearest(known)
 			switch {
 			case g.Char == notDigit:
-				if char != notDigit && apart <= doubtful {
+				if char != notDigit && certain {
 					junk++
 				}
-			case apart > doubtful || char == notDigit:
+			case !certain || char == notDigit:
 				unsure++
 			case char == g.Char:
 				sure++

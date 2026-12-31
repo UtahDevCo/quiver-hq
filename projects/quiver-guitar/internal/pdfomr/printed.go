@@ -116,13 +116,12 @@ func barsOnLine(ink inkMap, sys system, page, line int) []PrintedBar {
 		box.Whole = true
 		return []PrintedBar{box}
 	}
+	bands := bandsAlong(ink, sys.tab)
 	bars := make([]PrintedBar, len(edges)-1)
 	for i := range bars {
 		bars[i] = box
 		bars[i].Pos, bars[i].X0, bars[i].X1 = i, edges[i], edges[i+1]
-		left, right := tabLines(ink, sys.tab, edges[i], edges[i+1])
-		// A scan hardly tilts over one bar, so either end will do for the other.
-		bars[i].left, bars[i].right = cmp.Or(left, right), cmp.Or(right, left)
+		bars[i].left, bars[i].right = bandAt(bands, edges[i]), bandAt(bands, edges[i+1])
 	}
 	return bars
 }

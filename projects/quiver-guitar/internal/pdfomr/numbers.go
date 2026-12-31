@@ -28,19 +28,18 @@ func readNumbers(img *image.RGBA, m inkMap, x0, x1 int, left, right yBand) []pri
 	space := tabSpace(left, right)
 	var numbers []printedNumber
 	for _, p := range findPieces(m, x0, x1, left, right) {
-		char, apart := readGlyph(img, p.box)
+		char, apart, sure := readGlyph(img, p.box)
 		if char == notDigit || apart > furthest {
 			continue
 		}
-		unsure := apart > doubtful
 		if n := len(numbers); n > 0 && numbers[n-1].str == p.str && float64(p.box.Min.X-numbers[n-1].box.Max.X) < space*0.3 {
 			last := &numbers[n-1]
 			last.text += string(char)
 			last.box = last.box.Union(p.box)
-			last.unsure = last.unsure || unsure
+			last.unsure = last.unsure || !sure
 			continue
 		}
-		numbers = append(numbers, printedNumber{str: p.str, text: string(char), box: p.box, unsure: unsure})
+		numbers = append(numbers, printedNumber{str: p.str, text: string(char), box: p.box, unsure: !sure})
 	}
 	slices.SortStableFunc(numbers, func(a, b printedNumber) int {
 		return cmp.Or(cmp.Compare(a.middle(), b.middle()), cmp.Compare(a.str, b.str))

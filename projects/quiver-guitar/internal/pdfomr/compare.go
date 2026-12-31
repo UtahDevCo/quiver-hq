@@ -20,16 +20,28 @@ type chordNote struct {
 
 type column []chordNote
 
-// readLine reads the numbers on a line of TAB, or returns nil when its bars can't be told apart.
+// readLine reads the numbers on a line of TAB, or returns nil when it can't be trusted.
 func readLine(page *image.RGBA, ink inkMap, sys system) [][]column {
 	bars := barsOnLine(ink, sys, 0, 0)
 	printed := make([][]column, len(bars))
+	all, unsure := 0, 0
 	for i, b := range bars {
 		if b.Whole || b.left == (yBand{}) {
 			return nil
 		}
 		x0, x1 := b.musicEnds()
-		printed[i] = printedColumns(readNumbers(page, ink, x0, x1, b.left, b.right), tabSpace(b.left, b.right))
+		numbers := readNumbers(page, ink, x0, x1, b.left, b.right)
+		all += len(numbers)
+		for _, n := range numbers {
+			if n.unsure {
+				unsure++
+			}
+		}
+		printed[i] = printedColumns(numbers, tabSpace(b.left, b.right))
+	}
+	// On a scan this poor some numbers will have been missed altogether, and the AI does better alone.
+	if all == 0 || unsure*4 > all {
+		return nil
 	}
 	return printed
 }
@@ -62,7 +74,7 @@ func describeNotes(printed [][]column) string {
 
 const notesOnThePage = `
 These notes were measured from this picture's TAB, bar by bar from left to right, as string/fret. "|" separates the columns, and everything in one column is played together. X is a muted note, "?" a number that couldn't be made out, and brackets mark a grace note or a tied one.
-Use exactly these strings and frets in exactly this order, and give each column its own beat. Your work is what the TAB doesn't say: how long each beat lasts, rests, notes held over from before (a tied note may have no number), techniques, chords and words. A bar without numbers is a rest, or a sign to repeat what came before.
+Use exactly these strings and frets in exactly this order, and give each column its own beat. Your work is what the TAB doesn't say: how long each beat lasts, rests, notes held over from before (a tied note may have no number), techniques, chords and words. If you can plainly see a number on the TAB that the list lacks, add it. A bar without numbers is a rest, or a sign to repeat what came before.
 `
 
 // printedColumns groups the numbers of a bar into the notes played together, left to right.

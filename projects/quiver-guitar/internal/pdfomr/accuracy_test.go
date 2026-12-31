@@ -34,7 +34,7 @@ func (l lineOfMusic) id() string { return fmt.Sprint(l.PDF, "/", l.Page, "/", l.
 // TestReadLines pays an AI to read the private test pages the way the app does, and keeps what it
 // says for TestAccuracy. It only runs when asked:
 //
-//	OMR_READ=beatles-020,paranoid:2 go test ./internal/pdfomr -run TestReadLines
+//	OMR_READ=beatles-020,pop-016@1+3,paranoid:2 go test ./internal/pdfomr -run TestReadLines
 func TestReadLines(t *testing.T) {
 	want := os.Getenv("OMR_READ")
 	if want == "" {
@@ -68,6 +68,7 @@ func TestReadLines(t *testing.T) {
 	tmp := t.TempDir()
 	for _, set := range strings.Split(want, ",") {
 		pdf, times, _ := strings.Cut(set, ":")
+		pdf, only, _ := strings.Cut(pdf, "@")
 		repeats := 1
 		if times != "" {
 			repeats, _ = strconv.Atoi(times)
@@ -86,7 +87,7 @@ func TestReadLines(t *testing.T) {
 			for i, s := range strips {
 				for r := range repeats {
 					read := lineOfMusic{PDF: pdf, Page: page, Line: i + 1, Time: r}
-					if !s.lost && !have[read.id()] {
+					if !s.lost && !have[read.id()] && (only == "" || slices.Contains(strings.Split(only, "+"), strconv.Itoa(i+1))) {
 						jobs = append(jobs, job{read, s, len(strips)})
 					}
 				}
@@ -182,15 +183,11 @@ func TestAccuracy(t *testing.T) {
 	if err := json.Unmarshal(raw, &reads); err != nil {
 		t.Fatal(err)
 	}
-	type place struct {
-		pdf             string
-		page, line, bar int
-	}
-	printed := map[place][]column{}
-	onLine := map[place]int{}
+	printed := map[barPlace][]column{}
+	onLine := map[barPlace]int{}
 	exact := map[string][2]int{}
 	for _, b := range testBars(t) {
-		at := place{b.pdf, b.page, b.line, b.pos}
+		at := barPlace{b.pdf, b.page, b.line, b.pos}
 		numbers := readNumbers(b.img, b.ink, b.x0, b.x1, b.left, b.right)
 		printed[at] = printedColumns(numbers, tabSpace(b.left, b.right))
 		at.bar = 0
@@ -211,6 +208,62 @@ func TestAccuracy(t *testing.T) {
 		}
 	}
 	t.Logf("our own reading against the exact files, right of read: %v", exact)
+	for _, worn := range slices.Sorted(maps.Keys(wornCopies(printed))) {
+		clean, _, _ := strings.Cut(worn, "~")
+		bars, same, unsure := 0, 0, 0
+		for at, c := range printed {
+			if at.pdf != clean {
+				continue
+			}
+			bars++
+			at.pdf = worn
+			if got, ok := printed[at]; ok && sameNotes(got, c) {
+				same++
+				if hasUnsure(got) {
+					unsure++
+				}
+			}
+		}
+		t.Logf("our own reading of %s: %d of %d bars as on the clean page, %d with a number it wasn't sure of", worn, same, bars, unsure)
+	}
+	// The answers were checked by eye, so that a mistake of our own reading counts against it.
+	answers := map[barPlace][]column{}
+	var checked []struct {
+		PDF             string
+		Page, Line, Bar int
+		Notes           [][]string
+	}
+	if raw, err = os.ReadFile(filepath.Join(privatePages(t), "answers.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &checked); err != nil {
+		t.Fatal(err)
+	}
+	onLine = map[barPlace]int{}
+	ours, oursUnsure := 0, 0
+	for _, a := range checked {
+		at := barPlace{a.PDF, a.Page, a.Line, a.Bar}
+		var bar []column
+		for _, notes := range a.Notes {
+			var c column
+			for _, n := range notes {
+				str, fret, _ := strings.Cut(strings.TrimPrefix(n, "("), "/")
+				number, _ := strconv.Atoi(str)
+				c = append(c, chordNote{str: number, fret: fret, optional: strings.HasPrefix(n, "(")})
+			}
+			bar = append(bar, c)
+		}
+		answers[at] = bar
+		if sameNotes(printed[at], bar) {
+			ours++
+			if hasUnsure(printed[at]) {
+				oursUnsure++
+			}
+		}
+		at.bar = 0
+		onLine[at]++
+	}
+	t.Logf("our own reading: %d of %d bars right, %d of them with a number it wasn't sure of", ours, len(checked), oursUnsure)
 	type score struct {
 		lines, wrongCount, bars, right int
 		cost                           float64
@@ -225,7 +278,11 @@ func TestAccuracy(t *testing.T) {
 			s = &score{}
 			scores[r.PDF] = s
 		}
-		at := place{r.PDF, r.Page, r.Line, 0}
+		clean, _, _ := strings.Cut(r.PDF, "~")
+		at := barPlace{clean, r.Page, r.Line, 0}
+		if onLine[at] == 0 {
+			continue
+		}
 		s.lines++
 		s.cost += r.Cost
 		s.bars += onLine[at]
@@ -236,10 +293,10 @@ func TestAccuracy(t *testing.T) {
 		}
 		for i, beats := range r.Bars {
 			at.bar = i
-			if sameNotes(readColumns(beats), printed[at]) {
+			if sameNotes(readColumns(beats), answers[at]) {
 				s.right++
 			} else if os.Getenv("OMR_SHOW") != "" {
-				t.Logf("  %s page %d line %d bar %d reading %d\n    read    %v\n    printed %v", r.PDF, r.Page, r.Line, i+1, r.Time, readColumns(beats), printed[at])
+				t.Logf("  %s page %d line %d bar %d reading %d\n    read    %v\n    printed %v", r.PDF, r.Page, r.Line, i+1, r.Time, readColumns(beats), answers[at])
 			}
 		}
 	}
@@ -261,4 +318,101 @@ func b2i(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+type barPlace struct {
+	pdf             string
+	page, line, bar int
+}
+
+// wornCopies names the test pages that were made from a clean one, such as pop-035~faded.
+func wornCopies(printed map[barPlace][]column) map[string]bool {
+	worn := map[string]bool{}
+	for at := range printed {
+		if strings.Contains(at.pdf, "~") {
+			worn[at.pdf] = true
+		}
+	}
+	return worn
+}
+
+func hasUnsure(bar []column) bool {
+	return slices.ContainsFunc(bar, func(c column) bool {
+		return slices.ContainsFunc(c, func(n chordNote) bool { return n.fret == "" })
+	})
+}
+
+// TestRhythm scores a run of TestReadLines on the lines whose timing was worked out by hand.
+func TestRhythm(t *testing.T) {
+	dir := privatePages(t)
+	var known []struct {
+		PDF  string
+		Line int
+		Bars [][]struct {
+			At    float64 // in sixteenths from the start of the bar
+			Notes []string
+		}
+	}
+	var reads []lineOfMusic
+	for file, into := range map[string]any{"timed-lines.json": &known, "reads/" + cmpOr(os.Getenv("OMR_NAME"), "baseline") + ".json": &reads} {
+		raw, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			t.Skip(err)
+		}
+		if err := json.Unmarshal(raw, into); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bars, notes, timed := 0, 0, 0
+	for _, r := range reads {
+		for _, k := range known {
+			if r.PDF != k.PDF || r.Line != k.Line {
+				continue
+			}
+			for i, bar := range k.Bars {
+				var want, got []string
+				for _, c := range bar {
+					want = append(want, fmt.Sprintf("%.1f %v", c.At, slices.Sorted(slices.Values(c.Notes))))
+				}
+				if i < len(r.Bars) {
+					at := 0.0
+					for _, b := range r.Bars[i] {
+						var chord []string
+						for _, n := range b.Notes {
+							if n.Technique != "t" {
+								chord = append(chord, fmt.Sprintf("%d/%d", n.String, n.Fret))
+							}
+						}
+						if len(chord) > 0 {
+							got = append(got, fmt.Sprintf("%.1f %v", at, slices.Sorted(slices.Values(chord))))
+						}
+						length := 16 / float64(b.Duration)
+						if b.Dotted {
+							length *= 1.5
+						}
+						if b.Triplet {
+							length *= 2.0 / 3
+						}
+						at += length
+					}
+				}
+				untimed := func(all []string) (out []string) {
+					for _, c := range all {
+						out = append(out, c[strings.Index(c, " "):])
+					}
+					return out
+				}
+				bars++
+				if slices.Equal(untimed(got), untimed(want)) {
+					notes++
+				}
+				if slices.Equal(got, want) {
+					timed++
+				} else {
+					t.Logf("  %s line %d bar %d reading %d\n    read %v\n    want %v", r.PDF, r.Line, i+1, r.Time, got, want)
+				}
+			}
+		}
+	}
+	t.Logf("%s: %d of %d bars with the right notes, %d with the right rhythm too", cmpOr(os.Getenv("OMR_NAME"), "baseline"), notes, bars, timed)
 }
