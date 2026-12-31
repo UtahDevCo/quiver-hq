@@ -8,7 +8,7 @@ import type { SongDocument } from '@/state/song-document.ts';
 import { useTranscriptions } from '@/state/transcriptions.tsx';
 import { useAiModel } from '@/state/use-ai-model.ts';
 import { ScoreView } from '@/studio/score-view.tsx';
-import { usePlayer } from '@/studio/use-player.ts';
+import { usePlayer, type Player } from '@/studio/use-player.ts';
 import { useRenameOpen } from '@/state/use-rename.ts';
 import { HeaderBar } from '@/ui/header-bar.tsx';
 import { Message } from '@/ui/message.tsx';
@@ -37,6 +37,13 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
   const [problem, setProblem] = useState<string | null>(null);
   const runsButton = useRef<HTMLButtonElement>(null);
   const written = barCount(song) > 0;
+  const player = usePlayer({
+    song, tuning: song.tuning, capo: song.capo, view: 'tab', showRhythm: false, concertNames: false, hideNumbers: false, barsPerRow: 2, start: TOP,
+  });
+  const { pause } = player;
+  useEffect(() => {
+    if (busy) pause();
+  }, [busy, pause]);
 
   const wasBusy = useRef(busy);
   const { reload } = doc;
@@ -150,12 +157,12 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
             <section aria-label="Printed page" className="min-h-0 min-w-0 flex-1 bg-pdf max-sm:min-h-[60vh]">
               <iframe title={`${song.title}, original PDF`} src={`${pdf.url}#toolbar=0&navpanes=0&view=FitH`} className="block size-full max-sm:h-[60vh]" />
             </section>
-            {written && !pdfOnly && <YourTab song={song} />}
+            {written && <YourTab player={player} hidden={pdfOnly} />}
           </>
         )}
         {runsOpen && <PastRuns songId={song.id} onClose={closeRuns} />}
       </div>
-      {pdf.state === 'ready' && (written || busy) && <SoundCheck song={song} job={job} />}
+      {pdf.state === 'ready' && (written || busy) && <SoundCheck song={song} job={job} player={player} />}
     </div>
   );
 }
@@ -190,29 +197,21 @@ function NoPdf({ onChoose }: { onChoose: (file: File) => void }): ReactNode {
 const NO_CHORDS: string[] = [];
 const TOP = { bar: 0, beat: 0 };
 
-function YourTab({ song }: { song: SongAST }) {
-  const player = usePlayer({
-    song,
-    tuning: song.tuning,
-    capo: song.capo,
-    view: 'tab',
-    showRhythm: false,
-    concertNames: false,
-    hideNumbers: false,
-    barsPerRow: 2,
-    start: TOP,
-  });
-  const { seek } = player;
+/** Stays drawn when it's out of sight, because the sound comes from it. */
+function YourTab({ player, hidden }: { player: Player; hidden: boolean }) {
+  const place = hidden
+    ? 'pointer-events-none invisible absolute inset-x-0 top-0 h-0 overflow-hidden'
+    : 'relative min-h-0 min-w-0 flex-1 max-sm:min-h-[60vh]';
   return (
-    <section aria-label="Your tab" className="relative min-h-0 min-w-0 flex-1 max-sm:min-h-[60vh]">
+    <section aria-label="Your tab" aria-hidden={hidden || undefined} className={place}>
       <ScoreView
         player={player}
         hidden={false}
         selection={null}
         outline={null}
         chordNames={NO_CHORDS}
-        onPickNote={seek}
-        onPickChord={(_, at) => seek(at)}
+        onPickNote={player.seek}
+        onPickChord={(_, at) => player.seek(at)}
       />
     </section>
   );
