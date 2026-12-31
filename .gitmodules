@@ -50,3 +50,6 @@
 [submodule "projects/video-studio"]
 	path = projects/video-studio
 	url = git@github.com:deltaepsilon/video-studio.git
+[submodule "projects/qvr.lol"]
+	path = projects/qvr.lol
+	url = git@github.com:UtahDevCo/qvr.lol.git
