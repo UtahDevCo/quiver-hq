@@ -11,16 +11,13 @@ export function ModelPicker({ ai }: { ai: AiModel }) {
     );
   }
   return (
-    <label className="flex items-center gap-2.5">
-      Using
-      <select value={ai.modelId} onChange={(e) => void ai.choose(e.target.value)} className="field font-bold">
-        {!ai.hasKey && <option value={ai.modelId}>Choose a model</option>}
-        {ai.choices.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.shortLabel}
-          </option>
-        ))}
-      </select>
-    </label>
+    <select aria-label="AI model" value={ai.modelId} onChange={(e) => void ai.choose(e.target.value)} className="field font-bold">
+      {!ai.hasKey && <option value={ai.modelId}>Choose a model</option>}
+      {ai.choices.map((m) => (
+        <option key={m.id} value={m.id}>
+          {m.shortLabel}
+        </option>
+      ))}
+    </select>
   );
 }

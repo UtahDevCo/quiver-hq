@@ -15,7 +15,6 @@ import { Message } from '@/ui/message.tsx';
 import { ModelPicker } from '@/ui/model-picker.tsx';
 import { NameForm } from '@/ui/name-form.tsx';
 import { ProgressStrip } from '@/ui/progress-strip.tsx';
-import { PastRuns } from './original/past-runs.tsx';
 import { RunAgain } from './original/run-again.tsx';
 import { SoundCheck } from './original/sound-check.tsx';
 import { useOriginalPdf } from './original/use-original-pdf.ts';
@@ -29,13 +28,11 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
   const job = jobFor(song.id);
   const busy = job?.state === 'running' || job?.state === 'waiting';
   const [pdfOnly, setPdfOnly] = useState(false);
-  const [runsOpen, setRunsOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const [naming, setNaming] = useState(false);
   const rename = useRenameOpen(doc);
   const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const runsButton = useRef<HTMLButtonElement>(null);
   const written = barCount(song) > 0;
   const player = usePlayer({
     song, tuning: song.tuning, capo: song.capo, view: 'tab', showRhythm: false, concertNames: false, hideNumbers: false, barsPerRow: 2, start: TOP,
@@ -52,10 +49,6 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
     wasBusy.current = busy;
   }, [busy, job?.state, reload]);
 
-  const closeRuns = () => {
-    setRunsOpen(false);
-    runsButton.current?.focus();
-  };
   const run = async (action: () => Promise<void>) => {
     setProblem(null);
     try {
@@ -89,12 +82,8 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
   };
   const unfinished = job?.state === 'failed' || job?.state === 'stopped' ? job : undefined;
   return (
-    <div
-      className="flex h-dvh flex-col overflow-hidden max-sm:h-auto max-sm:min-h-dvh max-sm:overflow-visible"
-      onKeyDown={(e) => e.key === 'Escape' && runsOpen && closeRuns()}
-    >
+    <div className="flex h-dvh flex-col overflow-hidden max-sm:h-auto max-sm:min-h-dvh max-sm:overflow-visible">
       <HeaderBar back={written ? { href: songPath(song.id), label: 'Score' } : { href: '/', label: 'Songs' }} title={song.title}>
-        <span className="text-[18px] max-sm:hidden">Original PDF</span>
         <button type="button" aria-expanded={naming} onClick={() => setNaming(!naming)} className="ml-auto min-h-12 font-semibold">
           Edit name
         </button>
@@ -124,9 +113,6 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
             {confirming ? 'Remove it for good' : 'Remove PDF'}
           </button>
           <span className="flex-1" />
-          <button ref={runsButton} type="button" aria-expanded={runsOpen} onClick={() => setRunsOpen(!runsOpen)} className={TOOL}>
-            Past runs
-          </button>
           <ModelPicker ai={ai} />
           {ai.choices.length > 0 && (
             <>
@@ -160,7 +146,6 @@ export function OriginalScreen({ doc, song }: { doc: SongDocument; song: SongAST
             {written && <YourTab player={player} hidden={pdfOnly} />}
           </>
         )}
-        {runsOpen && <PastRuns songId={song.id} onClose={closeRuns} />}
       </div>
       {pdf.state === 'ready' && (written || busy) && <SoundCheck song={song} job={job} player={player} />}
     </div>

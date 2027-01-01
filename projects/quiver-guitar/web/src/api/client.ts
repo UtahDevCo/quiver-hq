@@ -557,30 +557,8 @@ export function waitForTranscribeProgress(
   );
 }
 
-export interface TranscriptionRun {
-  id: string;
-  songId: string;
-  model: string;
-  status: 'completed' | 'error';
-  pagesProcessed: number;
-  measureCount: number;
-  inputTokens: number;
-  outputTokens: number;
-  totalTokens: number;
-  estimatedCostUsd: number;
-  durationMs: number;
-  errorMessage?: string;
-  createdAt: string;
-}
-
 export function listActiveTranscriptions(): Promise<TranscribeProgress[]> {
   return requestJson<TranscribeProgress[]>('/api/transcriptions/active');
-}
-
-export function listSongTranscriptions(songId: string): Promise<TranscriptionRun[]> {
-  return requestJson<TranscriptionRun[]>(
-    `/api/songs/${encodeURIComponent(songId)}/transcriptions`,
-  );
 }
 
 export function getSongSourceInfo(songId: string): Promise<SourceInfoResponse> {
