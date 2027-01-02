@@ -298,11 +298,11 @@
             # hard-expires builds ~90 days after release (refusing to connect).
             signal-desktop = pkgs_.stdenv.mkDerivation (finalAttrs: {
               pname = "signal-desktop";
-              version = "8.29.0";
+              version = "8.39.3";
 
               src = pkgs_.fetchurl {
                 url = "https://updates.signal.org/desktop/apt/pool/s/signal-desktop/signal-desktop_${finalAttrs.version}_amd64.deb";
-                hash = "sha256-PJdeB/6M2KLYW3T+wiuUTHi2042Wh/rL9Iq8VmET1VA=";
+                hash = "sha256-g7meBi3FJZhx2s1pKgacj0JoIoRZgdqxDQVA4Lwy0qE=";
               };
 
               nativeBuildInputs = with pkgs_; [
